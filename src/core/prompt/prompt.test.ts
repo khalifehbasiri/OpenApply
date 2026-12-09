@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { emptyProfile, setValue } from '../profile/model';
+import { buildPrompt, parseAnswers } from './builder';
+
+function profile() {
+  let p = emptyProfile();
+  p = setValue(p, 'personal.legalFirstName', 'Augusta');
+  p = setValue(p, 'personal.legalLastName', 'Byron');
+  p = setValue(p, 'contact.email', 'augusta@example.com');
+  p = setValue(p, 'contact.phone', '416 555 0123');
+  p = setValue(p, 'address.line1', '12 Marylebone Road');
+  p = setValue(p, 'selfId.disability', 'No, I do not have a disability');
+  p = setValue(p, 'selfId.gender', 'Woman');
+  p = setValue(p, 'additional.anythingElse', 'I am relocating in spring.');
+  p = setValue(p, 'writing.tone', 'Warm');
+  p.lists.work = [{ id: 'w1', company: 'Analytical Engines Ltd', title: 'Engineer', description: 'Built distributed Go services.', supervisor: 'Charles Babbage' }];
+  p.lists.workAuth = [{ id: 'a1', country: 'US', sponsorshipNow: 'YES', basis: 'H-1B visa' }];
+  p.lists.references = [{ id: 'r1', name: 'Mary Somerville', email: 'mary@example.com', canShare: true }];
+  p.lists.projects = [
+    { id: 'p1', name: 'Vector search engine', description: 'Hybrid search over embeddings with PostgreSQL and pgvector', technologies: ['PostgreSQL', 'pgvector'] },
+    { id: 'p2', name: 'Knitting pattern app', description: 'A hobby app for knitting patterns', technologies: ['Swift'] },
+  ];
+  p.lists.skills = [{ id: 's1', name: 'Go' }, { id: 's2', name: 'PostgreSQL' }];
+  return p;
+}
+
+const RESUME = 'Augusta Byron\naugusta@example.com · +1 416 555 0123 · 12 Marylebone Road\nEngineer at Analytical Engines Ltd. Built distributed Go services.';
+
+describe('prompt builder', () => {
+  const prompt = buildPrompt({
+    job: { title: 'Search Engineer', company: 'Northwind', description: 'Build hybrid search with PostgreSQL.' },
+    resumeText: RESUME,
+    profile: profile(),
+    questions: ['Why do you want to work at Northwind?', 'Describe a technical challenge.'],
+    includeAdditional: false,
+  });
+
+  it('includes the job, resume, background, relevant experience and questions', () => {
+    expect(prompt).toContain('Title: Search Engineer');
+    expect(prompt).toContain('Build hybrid search with PostgreSQL.');
+    expect(prompt).toContain('Built distributed Go services.');
+    expect(prompt).toContain('Skills: Go, PostgreSQL');
+    expect(prompt).toContain('Vector search engine');
+    expect(prompt.indexOf('Vector search engine')).toBeLessThan(prompt.indexOf('Knitting') === -1 ? Infinity : prompt.indexOf('Knitting'));
+    expect(prompt).toContain('Q1. Why do you want to work at Northwind?');
+    expect(prompt).toContain('### Answer 2');
+    expect(prompt).toContain('Tone: Warm.');
+  });
+
+  it('excludes sensitive, contact and third-party information by default', () => {
+    for (const secret of ['Augusta', 'Byron', 'augusta@example.com', '555 0123', 'Marylebone', 'disability', 'Woman', 'H-1B', 'Mary Somerville', 'mary@example.com', 'Charles Babbage', 'relocating']) {
+      expect(prompt, secret).not.toContain(secret);
+    }
+  });
+
+  it('includes additional information only when chosen', () => {
+    const p = buildPrompt({ job: {}, profile: profile(), questions: ['Q'], includeAdditional: true });
+    expect(p).toContain('I am relocating in spring.');
+  });
+});
+
+describe('answer importer', () => {
+  it('splits answers by heading', () => {
+    const reply = 'Sure!\n### Answer 1\nBecause search.\n\n### Answer 2\nScaling a cluster.\nIt was hard.';
+    expect(parseAnswers(reply, 2)).toEqual(['Because search.', 'Scaling a cluster.\nIt was hard.']);
+    expect(parseAnswers('**Answer 2:**\nTwo\n**Answer 1:**\nOne', 2)).toEqual(['One', 'Two']);
+    expect(parseAnswers('Just one answer.', 1)).toEqual(['Just one answer.']);
+  });
+});
