@@ -1,9 +1,80 @@
 # OpenApply
 
-A private, local-first browser extension that helps you fill in job applications.
+A private, local-first browser extension that fills in job applications for you.
 
-- No backend, no accounts, no telemetry.
-- Your profile lives in an encrypted vault in your browser.
-- Autofill is deterministic. You review every value and you always press Submit yourself.
+- **No backend, no accounts, no telemetry.** Nothing you enter leaves your browser.
+- **Encrypted vault.** Your profile, resumes and history are encrypted with a passphrase only you know.
+- **Deterministic autofill.** No AI inside. Fields are recognized by rules you can inspect and correct.
+- **You stay in control.** One click fills the fields OpenApply is sure about. Everything else waits for your review, and you always press Submit yourself.
 
-Work in progress.
+## What it does
+
+**Side panel, next to the application.** It stays compact so the form keeps most of the screen:
+
+- A job card: company, title, location, salary, sponsorship signals and whether you can work in the job's country, based on your own per-country work authorization.
+- **Autofill** scans the form and fills confident fields: names, contact details, links, address, work authorization for the right country, availability and saved answers.
+- A summary shows what still needs you. **Review fields** lists every field with its mapping and confidence, so you can confirm salary or a resume upload, map an unknown field, or correct a mapping for one site or everywhere (Training Mode).
+- **Learn from my edits** turns the changes you made on the page into suggestions: a site format, a new mapping, a profile update proposal or a saved answer.
+- **Answer questions** builds a prompt for open-ended questions to paste into the AI you already use. It contains the job description, your chosen resume and relevant projects and stories. Contact details, identity, self-identification and references are never included. You can paste the reply back and fill it.
+- **Your autofill information** opens your profile in its own window.
+
+**Dashboard.**
+
+- Your profile: personal, contact, education, work, skills, certifications, languages, Experience Bank, references, work authorization per country, salary expectations, availability and optional self-identification.
+- Resumes and documents, with text extracted locally from PDF and DOCX files.
+- Profile updates: changes found in a new resume or in your form edits, shown side by side. Accept or reject each one; accepted changes can be reverted.
+- Applications, saved answers, learned mappings with a sanitized training export, settings, encrypted backup and restore.
+
+## Install (developer build)
+
+Requires Node 22+ and Chrome 116+.
+
+```sh
+npm install
+npm run build
+```
+
+Then open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the `dist/` folder. Click the OpenApply toolbar button to open the side panel. The dashboard opens on first install, where you create your vault.
+
+## Development
+
+```sh
+npm run dev        # Vite dev server on http://localhost:5173
+npm test           # unit tests (Vitest, jsdom)
+npm run typecheck
+npm run check      # typecheck + tests + production build
+```
+
+The extension pages can be worked on without reloading the extension. A small shim fakes the `chrome.*` APIs over `localStorage`:
+
+- `http://localhost:5173/dev/sidepanel.html`: the side panel beside a fixture job form (`dev/form.html`) that acts as the active tab, so scan, fill and learn all work.
+- `http://localhost:5173/dev/dashboard.html`: the dashboard. Add `?mode=editor#/personal` to see the editor window layout.
+
+## Project layout
+
+```
+src/
+  core/        registry, vault, profile, recognition, autofill, learning, sync, prompt, job (no UI)
+  content/     page-side scanner, filler and job extractor, injected on demand
+  sidepanel/   side panel app
+  dashboard/   dashboard and editor window
+  ui/          shared styles and components
+  background/  service worker (panel behaviour, auto-lock)
+docs/          architecture, data model, threat model, roadmap, acceptance criteria
+```
+
+Start with [docs/architecture.md](docs/architecture.md). Privacy and security decisions are in [docs/threat-model.md](docs/threat-model.md), and what is done or still planned is in [docs/roadmap.md](docs/roadmap.md).
+
+## Privacy in one paragraph
+
+Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. Scripts run on a page only while the side panel is open on it, to read the posting (this can be turned off) and to fill when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
+
+## Limitations
+
+- Custom JavaScript dropdowns (react-select, Workday widgets) are not filled yet; native inputs, selects, radios, checkboxes and file uploads are.
+- Resume parsing proposes contact details, links and skills; it does not yet import employment or education history.
+- The extension requests access to all sites because applications span many applicant tracking systems. It still does nothing on a page until you open the side panel there.
+
+## License
+
+[MIT](LICENSE)
