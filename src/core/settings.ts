@@ -10,7 +10,8 @@ export interface Settings {
   learnFromCorrections: boolean;
   trainingMode: boolean;
   confidenceThreshold: number; // 0..1, below this a match is shown but not pre-selected
-  preserveExistingValues: boolean;
+  /** Off: Autofill replaces what a field already holds. (Was preserveExistingValues, on; renamed so the old default does not carry over.) */
+  keepPageValues: boolean;
   useSelfIdentification: boolean; // explicit opt-in for sensitive self-ID autofill
   askBeforeResume: boolean;
   promptIncludeAdditional: boolean;
@@ -28,7 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   learnFromCorrections: true,
   trainingMode: false,
   confidenceThreshold: 0.6,
-  preserveExistingValues: true,
+  keepPageValues: false,
   useSelfIdentification: false,
   askBeforeResume: false,
   promptIncludeAdditional: false,

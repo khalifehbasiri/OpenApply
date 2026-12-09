@@ -291,8 +291,8 @@ function finalize(field: ScannedField, match: Match, r: ReturnType<typeof toInst
   const current = Array.isArray(field.value) ? field.value.join(',') : field.value;
   const already = !!current && current !== 'false';
   const same = already && current === (Array.isArray(r.instruction.value) ? r.instruction.value.join(',') : String(r.instruction.value));
-  const selected = status === 'ready' && match.confidence >= settings.confidenceThreshold && !(already && settings.preserveExistingValues);
-  const note = same ? 'Already filled' : already && settings.preserveExistingValues ? 'The page already has a value; tick to overwrite' : r.note;
+  const selected = status === 'ready' && match.confidence >= settings.confidenceThreshold && !(already && settings.keepPageValues);
+  const note = same ? 'Already filled' : already && settings.keepPageValues ? 'The page already has a value; tick to overwrite' : r.note;
   return { field, match, status, display: r.display, instruction: r.instruction, note, selected };
 }
 

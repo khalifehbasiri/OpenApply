@@ -111,6 +111,7 @@ describe('job page detection', () => {
       .toBe(true);
     expect(looksLikeJobPage(page('<p>hi</p>'), 'https://boards.greenhouse.io/acme/jobs/1')).toBe(true);
     expect(looksLikeJobPage(page('<p>hi</p>'), 'https://acme.wd5.myworkdayjobs.com/en-US/careers')).toBe(true);
+    expect(looksLikeJobPage(page('<p>hi</p>'), 'https://career17.sapsf.com/portalcareer?jr_id=1')).toBe(true); // SAP SuccessFactors
     expect(looksLikeJobPage(page('<input type="email"><input type="file">'), 'https://acme.com/form')).toBe(true);
     expect(looksLikeJobPage(page('<h1>Backend Engineer</h1>'), 'https://acme.com/careers/backend-engineer')).toBe(true);
   });
