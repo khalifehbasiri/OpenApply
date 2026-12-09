@@ -7,8 +7,8 @@ import { useRecord } from '../../ui/hooks';
 const ACCEPT = '.pdf,.docx,.txt,.md,application/pdf,text/plain';
 const size = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
-/** Called after a resume is imported or replaced, e.g. to propose profile updates. */
-export type OnImported = (meta: DocumentMeta, text: string) => void;
+/** Called for a resume: automatically after import or replace (auto = true), or on "Compare with profile". */
+export type OnImported = (meta: DocumentMeta, text: string, auto?: boolean) => void;
 
 export function Documents({ onImported }: { onImported?: OnImported }) {
   const { data: docs } = useRecord<DocumentMeta[]>('documents', []);
@@ -27,7 +27,7 @@ export function Documents({ onImported }: { onImported?: OnImported }) {
       try {
         const { meta, body } = await importDocument(file, replaceId);
         toast(body.text ? `Imported ${file.name}` : `Imported ${file.name} (no text could be extracted)`);
-        if (meta.kind === 'resume' && body.text) onImported?.(meta, body.text);
+        if (meta.kind === 'resume' && body.text) onImported?.(meta, body.text, true);
       } catch (e) {
         toast(String((e as Error).message), true);
       }

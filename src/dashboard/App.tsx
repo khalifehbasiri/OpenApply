@@ -4,10 +4,14 @@ import { lock } from '../core/vault/vault';
 import { AppProviders, Brand, Switch, cx, useConfirm, useToast } from '../ui/components';
 import { useAppChrome, useSettings, useVaultStatus } from '../ui/hooks';
 import { LockScreen } from '../ui/LockScreen';
-import { Documents } from './pages/Documents';
+import { Answers } from './pages/Answers';
+import { Applications } from './pages/Applications';
+import { Mappings } from './pages/Mappings';
 import { Overview } from './pages/Overview';
 import { SectionPage } from './pages/SectionPage';
+import { Settings } from './pages/Settings';
 import { Skills } from './pages/Skills';
+import { DocumentsWithSync, Updates } from './pages/Updates';
 import { ProfileProvider, allowLeave, useProfile } from './profile-context';
 
 interface Page {
@@ -22,6 +26,8 @@ const section = (title: string, page: string, intro?: string): Page => ({ title,
 
 export const PAGES: Record<string, Page> = {
   overview: { title: 'Overview', intro: 'Manage your profile and job applications from one place.', render: () => <Overview /> },
+  updates: { title: 'Profile updates', intro: 'Changes found in your resumes and application edits. Review each one; accepted changes can be reverted.', render: () => <Updates /> },
+  applications: { title: 'Applications', intro: 'Jobs you saved or applied to from the side panel, with the answers you gave.', render: () => <Applications /> },
   personal: section('Personal information', 'personal', 'Legal and preferred names are kept separate. Full name and initials are derived for you.'),
   contact: section('Contact & address', 'contact'),
   links: section('Professional links', 'links'),
@@ -38,21 +44,24 @@ export const PAGES: Record<string, Page> = {
   availability: section('Availability', 'availability'),
   selfId: section('Self-identification', 'selfId'),
   additional: section('Additional information', 'additional', 'Anything else we should know? This is never sent anywhere unless you choose to include it.'),
-  documents: { title: 'Resumes & documents', intro: 'Multiple resumes, cover letters, transcripts and certificates. The default resume is used for upload fields.', render: () => <Documents /> },
+  documents: { title: 'Resumes & documents', intro: 'Multiple resumes, cover letters, transcripts and certificates. The default resume is used for upload fields.', render: () => <DocumentsWithSync /> },
+  answers: { title: 'Saved answers', intro: 'Reusable answers for questions forms ask again and again.', render: () => <Answers /> },
+  mappings: { title: 'Learned mappings', intro: 'How OpenApply recognizes fields it could not identify on its own, plus your custom fields.', profile: true, render: () => <Mappings /> },
   writing: section('Prompt settings', 'writing', 'Writing preferences added to every prompt the Prompt Builder generates.'),
   registration: section('Registration', 'registration'),
+  settings: { title: 'Settings', render: () => <Settings /> },
 };
 
 const NAV: [string, string[]][] = [
-  ['Workspace', ['overview']],
+  ['Workspace', ['overview', 'updates', 'applications']],
   ['Autofill profile', ['personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references']],
   ['Preferences & eligibility', ['workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional']],
-  ['Application intelligence', ['documents', 'writing']],
-  ['Settings', ['registration']],
+  ['Application intelligence', ['documents', 'answers', 'mappings', 'writing']],
+  ['Settings', ['registration', 'settings']],
 ];
 
 /** Pages shown in the compact editor window the side panel opens ("Your autofill information"). */
-const EDITOR_NAV = ['personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references', 'workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional', 'documents', 'registration'];
+const EDITOR_NAV = ['updates', 'personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references', 'workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional', 'documents', 'registration'];
 const isEditor = new URLSearchParams(location.search).get('mode') === 'editor';
 
 const pageOfSection = (id: string) => getSection(id)?.page ?? id;

@@ -40,3 +40,15 @@
 .editor-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--surface); }
 .editor-foot .unsaved { font-size: 12.5px; color: var(--warning); font-weight: 600; }
 @media (max-width: 720px) { .editor-body { grid-template-columns: 1fr; } .editor-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); } }
+
+.proposal { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.proposal input[type='checkbox'] { margin-top: 3px; accent-color: var(--accent); }
+.history-row { padding: 6px 0; border-top: 1px solid var(--border); gap: 10px; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.danger-zone { border-color: var(--danger-weak); }
+a.stat { text-decoration: none; color: inherit; }
+a.stat:hover { border-color: var(--accent); }
+.next-step { display: block; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); text-decoration: none; color: var(--text); font-size: 13px; }
+.next-step:hover { background: var(--accent-weak); }
