@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FIELDS, getSection } from '../core/registry/fields';
+import { lock } from '../core/vault/vault';
+import { AppProviders, Brand, cx, useToast } from '../ui/components';
+import { useAppChrome, useSettings, useVaultStatus } from '../ui/hooks';
+import { LockScreen } from '../ui/LockScreen';
+import { Overview } from './pages/Overview';
+import { SectionPage } from './pages/SectionPage';
+import { ProfileProvider, useProfile } from './profile-context';
+
+interface Page {
+  title: string;
+  intro?: string;
+  render: () => ReactNode;
+  /** Pages that edit the shared profile draft show the save bar. */
+  profile?: boolean;
+}
+
+const section = (title: string, page: string, intro?: string): Page => ({ title, intro, profile: true, render: () => <SectionPage page={page} /> });
+
+export const PAGES: Record<string, Page> = {
+  overview: { title: 'Overview', intro: 'Manage your profile and job applications from one place.', render: () => <Overview /> },
+  personal: section('Personal information', 'personal', 'Legal and preferred names are kept separate. Full name and initials are derived for you.'),
+  contact: section('Contact & address', 'contact'),
+  links: section('Professional links', 'links'),
+  education: section('Education', 'education'),
+  work: section('Work experience', 'work'),
+  certifications: section('Certifications', 'certifications'),
+  languages: section('Languages', 'languages'),
+  experienceBank: section('Experience Bank', 'experienceBank', 'Projects and stories the Prompt Builder can draw on for open-ended questions.'),
+  references: section('References', 'references'),
+  workAuth: section('Work authorization', 'workAuth', 'Add a record for every country you want to work in. OpenApply only answers when the country is clear.'),
+  preferences: section('Career preferences', 'preferences'),
+  compensation: section('Salary expectations', 'compensation', 'Expectations are context-dependent. A saved amount is only used when the currency and country match the job.'),
+  availability: section('Availability', 'availability'),
+  selfId: section('Self-identification', 'selfId'),
+  additional: section('Additional information', 'additional', 'Anything else we should know? This is never sent anywhere unless you choose to include it.'),
+  writing: section('Prompt settings', 'writing', 'Writing preferences added to every prompt the Prompt Builder generates.'),
+  registration: section('Registration', 'registration'),
+};
+
+const NAV: [string, string[]][] = [
+  ['Workspace', ['overview']],
+  ['Autofill profile', ['personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references']],
+  ['Preferences & eligibility', ['workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional']],
+  ['Application intelligence', ['writing']],
+  ['Settings', ['registration']],
+];
+
+const pageOfSection = (id: string) => getSection(id)?.page ?? id;
+
+function useRoute() {
+  const parse = () => {
+    const [page, query] = location.hash.replace(/^#\/?/, '').split('?');
+    return { page: PAGES[page] ? page : 'overview', focus: new URLSearchParams(query).get('focus') };
+  };
+  const [route, setRoute] = useState(parse);
+  useEffect(() => {
+    const on = () => setRoute(parse());
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  return route;
+}
+
+function SettingsSearch() {
+  const [q, setQ] = useState('');
+  const results = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    if (t.length < 2) return [];
+    const pages = Object.entries(PAGES)
+      .filter(([, p]) => p.title.toLowerCase().includes(t))
+      .map(([id, p]) => ({ href: `#/${id}`, label: p.title, where: 'Page' }));
+    const fields = FIELDS.filter((f) => !f.computed && PAGES[pageOfSection(f.section)] && (f.label.toLowerCase().includes(t) || f.aliases?.some((a) => a.includes(t))))
+      .slice(0, 12)
+      .map((f) => ({ href: `#/${pageOfSection(f.section)}?focus=${f.id}`, label: f.label, where: getSection(f.section)!.label }));
+    return [...pages, ...fields].slice(0, 14);
+  }, [q]);
+  return (
+    <div>
+      <label className="sr-only" htmlFor="search">
+        Search profile and settings
+      </label>
+      <input id="search" className="input" type="search" placeholder="Search fields and settings" value={q} onChange={(e) => setQ(e.target.value)} />
+      {results.length > 0 && (
+        <nav className="search-results" aria-label="Search results">
+          {results.map((r) => (
+            <a key={r.href} href={r.href} onClick={() => setQ('')}>
+              {r.label}
+              <span>{r.where}</span>
+            </a>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function Shell() {
+  const { page, focus } = useRoute();
+  const current = PAGES[page];
+  const { dirty, save, discard, errors } = useProfile();
+  const toast = useToast();
+  const errorCount = Object.keys(errors).length;
+
+  useEffect(() => {
+    document.title = `${current.title} · OpenApply`;
+    if (!focus) return;
+    const el = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(focus)}"]`);
+    el?.closest('details')?.setAttribute('open', '');
+    el?.scrollIntoView({ block: 'center' });
+    el?.querySelector<HTMLElement>('input, textarea, select, button')?.focus();
+    el?.classList.add('flash');
+  }, [page, focus, current.title]);
+
+  const onSave = async () => (await save()) ? toast('Saved to your encrypted vault') : toast(`Fix ${errorCount} field${errorCount > 1 ? 's' : ''} first`, true);
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <Brand />
+        <SettingsSearch />
+        {NAV.map(([group, ids]) => (
+          <nav className="nav-group" key={group} aria-label={group}>
+            <h4>{group}</h4>
+            {ids
+              .filter((id) => PAGES[id])
+              .map((id) => (
+                <a key={id} href={`#/${id}`} className={cx('nav-item', id === page && 'active')} aria-current={id === page ? 'page' : undefined}>
+                  {PAGES[id].title}
+                </a>
+              ))}
+          </nav>
+        ))}
+        <div className="vault-pill">
+          <span className="dot" aria-hidden />
+          <span className="grow">
+            <strong>Vault unlocked</strong>
+            <br />
+            <span className="faint">Local only. No telemetry.</span>
+          </span>
+          <button className="btn sm" onClick={() => lock()}>
+            Lock
+          </button>
+        </div>
+      </aside>
+      <main className="main">
+        <div className="topbar">
+          <h1 className="grow" style={{ fontSize: 18 }}>
+            {current.title}
+          </h1>
+          {dirty && (
+            <>
+              <span className="unsaved">Unsaved changes</span>
+              {errorCount > 0 && <span className="badge danger">{errorCount} to fix</span>}
+              <button className="btn sm" onClick={discard}>
+                Discard
+              </button>
+              <button className="btn primary sm" onClick={onSave}>
+                Save changes
+              </button>
+            </>
+          )}
+        </div>
+        <div className="content">
+          {current.intro && (
+            <div className="page-intro">
+              <p>{current.intro}</p>
+            </div>
+          )}
+          {current.render()}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export function App() {
+  const status = useVaultStatus();
+  const { settings } = useSettings();
+  useAppChrome(settings.theme);
+  if (status.loading) return null;
+  return (
+    <AppProviders>
+      {status.unlocked ? (
+        <ProfileProvider>
+          <Shell />
+        </ProfileProvider>
+      ) : (
+        <LockScreen exists={status.exists} allowCreate />
+      )}
+    </AppProviders>
+  );
+}
