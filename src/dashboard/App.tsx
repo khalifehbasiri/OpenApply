@@ -4,6 +4,7 @@ import { lock } from '../core/vault/vault';
 import { AppProviders, Brand, cx, useToast } from '../ui/components';
 import { useAppChrome, useSettings, useVaultStatus } from '../ui/hooks';
 import { LockScreen } from '../ui/LockScreen';
+import { Documents } from './pages/Documents';
 import { Overview } from './pages/Overview';
 import { SectionPage } from './pages/SectionPage';
 import { Skills } from './pages/Skills';
@@ -37,6 +38,7 @@ export const PAGES: Record<string, Page> = {
   availability: section('Availability', 'availability'),
   selfId: section('Self-identification', 'selfId'),
   additional: section('Additional information', 'additional', 'Anything else we should know? This is never sent anywhere unless you choose to include it.'),
+  documents: { title: 'Resumes & documents', intro: 'Multiple resumes, cover letters, transcripts and certificates. The default resume is used for upload fields.', render: () => <Documents /> },
   writing: section('Prompt settings', 'writing', 'Writing preferences added to every prompt the Prompt Builder generates.'),
   registration: section('Registration', 'registration'),
 };
@@ -45,7 +47,7 @@ const NAV: [string, string[]][] = [
   ['Workspace', ['overview']],
   ['Autofill profile', ['personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references']],
   ['Preferences & eligibility', ['workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional']],
-  ['Application intelligence', ['writing']],
+  ['Application intelligence', ['documents', 'writing']],
   ['Settings', ['registration']],
 ];
 
