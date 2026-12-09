@@ -46,9 +46,52 @@ async function pdfText(buf: ArrayBuffer): Promise<string> {
   const pages: string[] = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const content = await (await doc.getPage(i)).getTextContent();
-    pages.push(content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : ' ') : '')).join(''));
+    pages.push(pdfLines(content.items.filter((it) => 'str' in it)));
   }
-  return pages.join('\n').replace(/[ \t]+\n/g, '\n').trim();
+  return pages.join('\n').trim();
+}
+
+export interface PdfItem {
+  str: string;
+  transform: number[]; // [a, b, c, d, x, y]
+  width: number;
+  hasEOL?: boolean;
+}
+
+/**
+ * Rebuild lines from positioned PDF text. Words are joined by their real gaps (so small-caps
+ * headings stay whole) and a wide gap becomes a tab, which keeps right-aligned dates and
+ * locations apart from the title or company on the same line.
+ */
+export function pdfLines(items: PdfItem[]): string {
+  let out = '';
+  let end: number | undefined; // where the last text on this line ended
+  let y = 0;
+  let space = false;
+  const newline = () => {
+    out += '\n';
+    end = undefined;
+    space = false;
+  };
+  for (const it of items) {
+    const [a, b, , , x, iy] = it.transform;
+    const size = Math.hypot(a, b) || 10;
+    if (end !== undefined && (Math.abs(iy - y) > size / 2 || x - end < -size)) newline();
+    if (!it.str.trim()) {
+      space = true; // pdf.js marks gaps with whitespace items; the next item's position says how wide
+    } else {
+      if (end !== undefined) {
+        const gap = x - end;
+        out += gap > size * 2 ? '\t' : space || gap > size * 0.15 ? ' ' : '';
+      }
+      out += it.str;
+      end = x + it.width;
+      y = iy;
+      space = false;
+    }
+    if (it.hasEOL && end !== undefined) newline();
+  }
+  return out.replace(/ +/g, ' ').replace(/ ?\t ?/g, '\t').replace(/[ \t]+\n/g, '\n').trim();
 }
 
 /** Text from PDF, DOCX or plain-text files. Returns '' for formats we cannot read. */

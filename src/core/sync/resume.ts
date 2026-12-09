@@ -1,18 +1,22 @@
 import { isEmpty, records } from '../profile/model';
 import { findSkill, parseSkillList } from '../profile/skills';
-import type { Profile } from '../profile/types';
+import type { Profile, Rec, Value } from '../profile/types';
 import { SKILL_TERMS, lookupSkill } from '../registry/skills';
-import { propose, type Proposal } from './proposals';
+import { propose, proposeRecord, type Proposal } from './proposals';
+import { parseEducation, parseName, parseWork, resumeLines, type Entry } from './resume-sections';
 
 export interface ResumeFacts {
   emails: string[];
   phones: string[];
   links: Partial<Record<'linkedin' | 'github' | 'gitlab' | 'portfolio', string>>;
   skills: string[];
+  name?: { first: string; last: string };
+  work: Entry[];
+  education: Entry[];
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const PHONE = /\+?\d[\d\s().-]{6,18}\d/g;
+const PHONE = /\+?\(?\d[\d\s().-]{6,18}\d/g;
 const URL_RE = /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,;)]*)?/gi;
 const SECTION_HEADER = /^\s*(technical skills|skills|core skills|key skills|technologies|tech stack|tools(?: and technologies)?)\s*:?\s*$/i;
 const ANY_HEADER = /^\s*[A-Z][A-Za-z &/]{2,40}:?\s*$/;
@@ -21,6 +25,9 @@ const AMBIGUOUS = new Set(['go', 'r', 'c', 'swift', 'rust', 'spring', 'dart', 'b
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const termRegex = (t: string, cs: boolean) => new RegExp(`(?<![\\w+#.])${escape(t)}(?![\\w+#])`, cs ? 'g' : 'gi');
+
+const norm = (v: Value) => String(v ?? '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
+const overlaps = (a: Value, b: Value) => !!norm(a) && !!norm(b) && (norm(a).includes(norm(b)) || norm(b).includes(norm(a)));
 
 function normalizeUrl(u: string) {
   return u.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').toLowerCase();
@@ -43,13 +50,13 @@ function skillsSection(text: string): string[] {
   return parseSkillList(out.join('\n')).filter((s) => s.split(' ').length <= 4);
 }
 
-/** Deterministic extraction. Uncertain items (employment, dates, names) are left for the user. */
+/** Deterministic extraction. Everything becomes a proposal the user reviews. */
 export function parseResume(text: string): ResumeFacts {
   const emails = [...new Set(text.match(EMAIL) ?? [])];
   const phones = [...new Set((text.match(PHONE) ?? []).map((p) => p.trim()).filter((p) => p.replace(/\D/g, '').length >= 7 && p.replace(/\D/g, '').length <= 15 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(p)))];
   const links: ResumeFacts['links'] = {};
   for (const raw of text.match(URL_RE) ?? []) {
-    if (raw.includes('@')) continue;
+    if (raw.includes('@') || lookupSkill(raw)) continue; // "Next.js" is a skill, not a website
     const u = normalizeUrl(raw);
     const url = `https://${u}`;
     if (u.includes('linkedin.com/in/')) links.linkedin ??= url;
@@ -61,7 +68,7 @@ export function parseResume(text: string): ResumeFacts {
   const found = new Map<string, string>();
   for (const s of skillsSection(text)) found.set((lookupSkill(s)?.name ?? s).toLowerCase(), lookupSkill(s)?.name ?? s);
   // Dictionary scan, longest terms first, consuming matches so "React Native" is not also "React".
-  let rest = text;
+  let rest = text.replace(/\b(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+\/\S*/gi, ' '); // links: "github.com/ada" is not the skill GitHub
   for (const term of SKILL_TERMS) {
     const entry = lookupSkill(term)!;
     if (entry.category === 'soft') continue;
@@ -73,7 +80,8 @@ export function parseResume(text: string): ResumeFacts {
       rest = rest.replace(termRegex(original, cs), ' ');
     }
   }
-  return { emails, phones, links, skills: [...found.values()] };
+  const lines = resumeLines(text);
+  return { emails, phones, links, skills: [...found.values()], name: parseName(lines), work: parseWork(lines), education: parseEducation(lines) };
 }
 
 /**
@@ -83,7 +91,6 @@ export function parseResume(text: string): ResumeFacts {
 export function resumeProposals(profile: Profile, facts: ResumeFacts, doc: { id: string; name: string }): Proposal[] {
   const source = { type: 'resume' as const, documentId: doc.id, name: doc.name };
   const out: (Proposal | null)[] = [];
-  for (const s of facts.skills) if (!findSkill(records(profile, 'skills'), s)) out.push(propose(profile, { path: 'skills', proposed: s, source, scope: 'global' }));
 
   const email = facts.emails[0];
   const saved = [profile.data.contact?.email, profile.data.contact?.altEmail].map((e) => String(e ?? '').toLowerCase());
@@ -100,6 +107,24 @@ export function resumeProposals(profile: Profile, facts: ResumeFacts, doc: { id:
     if (current && normalizeUrl(String(current)) === normalizeUrl(url)) continue;
     out.push(propose(profile, { path: `links.${k}`, proposed: url, source, scope: 'global', kind: current ? 'conflict' : 'add' }));
   }
-  // shortcut: employment, education and dates are not parsed from free text yet; add them in the dashboard. Upgrade with a section-aware parser.
+  if (facts.name) {
+    for (const [key, value] of [['legalFirstName', facts.name.first], ['legalLastName', facts.name.last]]) {
+      if (isEmpty(profile.data.personal?.[key])) out.push(propose(profile, { path: `personal.${key}`, proposed: value, source, scope: 'global' }));
+    }
+  }
+
+  // Jobs and degrees: a new record each, or only the missing details of one already saved.
+  const sections: [string, Entry[], (r: Rec, e: Entry) => boolean][] = [
+    ['work', facts.work, (r, e) => overlaps(r.company, e.company) && norm(r.title) === norm(e.title)],
+    ['education', facts.education, (r, e) => overlaps(r.school, e.school) && (r.degreeType ?? '') === (e.degreeType ?? '')],
+  ];
+  for (const [section, entries, same] of sections) {
+    for (const entry of entries) {
+      const saved = records(profile, section).find((r) => same(r, entry));
+      if (!saved) out.push(proposeRecord(section, entry, source));
+      else for (const [k, v] of Object.entries(entry)) if (isEmpty(saved[k])) out.push(propose(profile, { path: `${section}.${k}`, recordId: saved.id, proposed: v, source, scope: 'global' }));
+    }
+  }
+  for (const s of facts.skills) if (!findSkill(records(profile, 'skills'), s)) out.push(propose(profile, { path: 'skills', proposed: s, source, scope: 'global' }));
   return out.filter((x): x is Proposal => !!x);
 }

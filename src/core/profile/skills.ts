@@ -4,7 +4,7 @@ import type { Rec } from './types';
 
 /** Split pasted text (commas, semicolons, newlines, bullets, pipes) into skill names. */
 export const parseSkillList = (text: string) =>
-  [...new Set(text.split(/[,;\n|•·]+/).map((s) => s.replace(/^[-*\s]+/, '').trim()).filter((s) => s.length > 0 && s.length <= 60))];
+  [...new Set(text.split(/[,;\n\t|•·]+/).map((s) => s.replace(/^[-*\s]+/, '').trim()).filter((s) => s.length > 0 && s.length <= 60))];
 
 const termsOf = (s: Rec) => [s.name, ...((s.aliases as string[] | undefined) ?? [])].map((t) => String(t).toLowerCase());
 

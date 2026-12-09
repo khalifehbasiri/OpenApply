@@ -43,6 +43,8 @@
 
 .proposal { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .proposal input[type='checkbox'] { margin-top: 3px; accent-color: var(--accent); }
+.record-preview { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2, transparent); }
+.record-preview .clamp { white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
 .history-row { padding: 6px 0; border-top: 1px solid var(--border); gap: 10px; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--border); }

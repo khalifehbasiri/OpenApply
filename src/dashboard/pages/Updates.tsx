@@ -30,6 +30,23 @@ export function DocumentsWithSync() {
   return <Documents onImported={onImported} />;
 }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const month = (v: Value) => (typeof v === 'string' && /^\d{4}-\d{2}$/.test(v) ? `${MONTH_NAMES[Number(v.slice(5)) - 1]} ${v.slice(0, 4)}` : '');
+
+/** A job or degree found in a resume, shown the way it reads on the resume. */
+function RecordPreview({ section, record }: { section: string; record: Record<string, Value> }) {
+  const when = [month(record.start), record.current && section === 'work' ? 'Present' : month(record.end)].filter(Boolean).join(' – ');
+  const details = [when, record.location, record.employmentType, record.status, record.gpa && `GPA ${record.gpa}`].filter(Boolean).join(' · ');
+  const text = [record.description, record.coursework && `Coursework: ${record.coursework}`].filter(Boolean).join('\n');
+  return (
+    <div className="record-preview">
+      <strong>{recordTitle(section, { id: '', ...record })}</strong>
+      {details && <div className="muted small">{details}</div>}
+      {text && <div className="small clamp">{String(text)}</div>}
+    </div>
+  );
+}
+
 function Diff({ label, before, after }: { label: string; before: string; after: string }) {
   return (
     <div className="diff">
@@ -135,7 +152,13 @@ export function Updates() {
                   <span className={`badge ${p.kind === 'conflict' ? 'warning' : p.kind === 'add' ? 'success' : 'accent'}`}>{p.kind === 'add' ? 'New' : p.kind === 'conflict' ? 'Conflict' : 'Changed'}</span>
                   <span className="faint small">{sourceLabel(p)}</span>
                 </div>
-                {p.path === 'skills' ? <div>{show(p.proposed)}</div> : <Diff label={p.label} before={show(p.previous)} after={show(p.proposed)} />}
+                {p.record ? (
+                  <RecordPreview section={p.path} record={p.record} />
+                ) : p.path === 'skills' ? (
+                  <div>{show(p.proposed)}</div>
+                ) : (
+                  <Diff label={p.label} before={show(p.previous)} after={show(p.proposed)} />
+                )}
               </div>
               <div className="row">
                 <button className="btn ghost sm" onClick={() => reject([p])}>
