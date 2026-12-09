@@ -13,7 +13,7 @@
 
 | Component | Trust | Can see |
 | --- | --- | --- |
-| Dashboard, side panel (extension pages) | Trusted | Decrypted data while unlocked |
+| Dashboard, editor window, side panel (extension pages) | Trusted | Decrypted data while unlocked |
 | Background worker | Trusted | No decrypted data; only clears the session key |
 | Content script (isolated world in the job page) | Semi-trusted: it runs next to hostile code | Form structure; values in the approved fill plan |
 | Web page scripts | Untrusted | Whatever is written into the page's own fields |
@@ -34,6 +34,7 @@
 | T9 | Forgotten passphrase | No recovery by design (no server). Users are warned at setup; encrypted backups can be restored with the same passphrase. |
 | T10 | Supply chain | Two runtime dependencies (React, pdfjs-dist), locked in `package-lock.json`. No remote code; extension CSP blocks it. |
 | T11 | XSS in extension pages from imported data | React escapes all rendered text; no `dangerouslySetInnerHTML`. Job descriptions are converted to plain text before display. |
+| T12 | A site detecting the extension, or overlaying its UI (clickjacking) | No `web_accessible_resources`, so extension URLs cannot be loaded or probed by pages. The profile editor opens as an extension popup window, never inside the page. |
 
 ## Known gaps
 

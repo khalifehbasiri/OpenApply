@@ -46,10 +46,14 @@ The training export contains mappings and labels only, never profile values or c
 
 ## Developer checklist (manual)
 
+The whole flow can be rehearsed without loading the extension: `npm run dev`, then open `/dev/sidepanel.html` (panel beside a fixture job form) and `/dev/dashboard.html`.
+
 1. `npm install && npm run build`, load `dist/` as an unpacked extension.
 2. Create a vault, fill the profile, reload, unlock.
-3. Open a Greenhouse or Lever posting, open the side panel, scan, review, fill.
-4. Change a value on the page, press **Learn from my edits**, review the proposals in the dashboard.
-5. Map an unknown field in Training Mode, reload the page, scan again: it is recognized.
-6. Build a prompt for an open-ended question, paste an answer back, fill it.
-7. Lock the vault: both the panel and dashboard lock.
+3. Open a Greenhouse or Lever posting, open the side panel, press **Autofill**: confident fields are filled, the rest are counted as "to review".
+4. Open **Review fields**, select the remaining fields you want, fill them.
+5. Change a value on the page, press **Learn from my edits**, accept a proposal under **Profile updates**, then revert it.
+6. Map an unknown field in Training Mode, reload the page, autofill again: it is recognized.
+7. Build a prompt for an open-ended question under **Answer questions**, paste an answer back, fill it.
+8. Open **Your autofill information**: the editor opens as its own window; an unsaved edit asks before closing.
+9. Lock the vault: the panel, editor and dashboard all lock.

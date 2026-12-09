@@ -15,8 +15,9 @@ OpenApply is a Chrome (Manifest V3) extension. Everything runs on the user's mac
 
 | Interface | Where | Purpose |
 | --- | --- | --- |
-| Side panel (`sidepanel.html`) | Next to the job page | Job detection, salary, eligibility, autofill review, unknown-field resolution, Training Mode, Prompt Builder, Answer Importer, "learn from my edits" |
-| Dashboard (`dashboard.html`) | Its own tab (extension page) | Profile, documents, skills, Experience Bank, saved answers, learned mappings, applications, proposals, settings, backup |
+| Side panel (`sidepanel.html`) | Next to the job page, kept narrow | Job card (salary, eligibility, sponsorship signals, tracking), one-click **Autofill**, a result summary, and rows that open the editor. Two sub-views: **Review fields** (every field with its mapping and confidence, unknown-field resolution, Training Mode, "learn from my edits") and **Answer questions** (Prompt Builder, Answer Importer) |
+| Profile editor (`dashboard.html?mode=editor`) | Popup window centered over the browser, opened from the panel | "Your autofill information": profile sections, documents and profile updates in a modal-style layout with one save bar |
+| Dashboard (`dashboard.html`) | Its own tab (extension page) | Overview, profile, documents, skills, Experience Bank, saved answers, learned mappings, applications, profile updates, settings, backup |
 | Background worker | Service worker | Opens the panel on toolbar click, runs the auto-lock alarm |
 | Content script (`content.js`) | Injected on demand into the job page | Scans form fields, reads job-posting metadata, writes approved values |
 
@@ -71,7 +72,7 @@ Adding a field to the registry makes it appear in the dashboard, become recogniz
 1. The side panel injects `content.js` into every frame of the active tab (`chrome.scripting`, on demand).
 2. The page-side scanner returns field *descriptors*: label text, name/id, type, autocomplete, options, required flag, current value. It does not receive any profile data.
 3. The side panel (a trusted extension page with the unlocked vault) runs recognition against the registry plus the user's Personal Knowledge Base.
-4. The autofill resolver produces a fill plan with only the values for fields the user approved. Sensitive fields need explicit opt-in. Password fields are never touched.
+4. The autofill resolver produces a fill plan. One click on **Autofill** writes only rows that resolved as *ready* (confidence above the threshold, no confirmation policy). Everything else (salary, uploads, ambiguous jurisdictions, unknown fields) waits in **Review fields** until the user selects it. Sensitive fields need explicit opt-in. Password fields are never touched.
 5. The page-side filler writes those values, firing the events frameworks such as React listen for.
 6. The user reviews the page and submits it themselves.
 
@@ -111,6 +112,8 @@ Global knowledge is never written at runtime. The Training Mode export produces 
 **React, plain CSS tokens, no Tailwind or shadcn/ui.** The dashboard is form-heavy and largely generated from the registry, so it needs a small set of components (field, record card, tag editor, dialog, toast). A ~400-line token-based stylesheet gives light/dark themes and a shared look across both pages with no build plugin and no copied component code to maintain. Revisit if the component count grows past what one stylesheet can hold.
 
 **On-demand injection instead of a persistent content script.** Nothing runs on a page until the side panel asks. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
+
+**Compact panel, editor in a popup window.** The panel shares the screen with the application form, so it holds only what is needed while applying; editing the profile happens in a separate window. That window is an extension page opened with `chrome.windows.create`, not an iframe injected into the job site, so the extension needs no `web_accessible_resources`: sites cannot probe for it, cannot overlay or restyle its UI, and the decrypted profile is never rendered inside a page they control.
 
 **Key in `chrome.storage.session`.** MV3 service workers are short-lived, so the derived AES key is kept in session storage (memory only, cleared on browser exit, not readable by content scripts) so the dashboard and panel stay unlocked together until auto-lock. See the threat model.
 
