@@ -55,6 +55,10 @@ export function stamp(p: Profile, key: string, source: ProvenanceSource, documen
   p.updatedAt = t;
 }
 
+/** Bullet points from a stored value; older profiles kept them as one text with a line per bullet. */
+export const asBullets = (v: Value): string[] =>
+  (Array.isArray(v) ? v.map(String) : String(v ?? '').split('\n')).map((b) => b.replace(/^\s*[-–•*]\s*/, '').trim()).filter(Boolean);
+
 export function recordTitle(section: string, r: Rec): string {
   const keys = getSection(section)?.titleKeys ?? [];
   const parts = keys.map((k) => r[k]).filter((v) => !isEmpty(v)).map(String);

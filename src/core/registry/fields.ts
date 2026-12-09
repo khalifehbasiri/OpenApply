@@ -172,7 +172,7 @@ export const FIELDS: FieldDef[] = [
   f('work', 'end', 'End date', MONTHS, { aliases: ['end date', 'to', 'end', 'end month', 'end year', 'date ended'], help: 'Leave empty if this is your current role.' }),
   f('work', 'current', 'I currently work here', 'boolean', { aliases: ['i currently work here', 'currently employed', 'current role', 'currently work here', 'current job'] }),
   f('work', 'summary', 'Experience summary', 'longtext', { aliases: ['summary', 'role summary'] }),
-  f('work', 'description', 'Job description', 'longtext', { aliases: ['description', 'job description', 'role description', 'describe your role', 'responsibilities', 'duties'] }),
+  f('work', 'description', 'Job description', 'bullets', { aliases: ['description', 'job description', 'role description', 'describe your role', 'responsibilities', 'duties'] }),
   f('work', 'responsibilities', 'Responsibilities', 'longtext'),
   f('work', 'accomplishments', 'Accomplishments', 'longtext', { aliases: ['accomplishments', 'achievements', 'key achievements'] }),
   f('work', 'technologies', 'Technologies used', 'list'),

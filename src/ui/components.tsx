@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react';
 import { COUNTRIES, CURRENCIES, TIMEZONES } from '../core/registry/countries';
 import type { FieldDef } from '../core/registry/fields';
+import { asBullets } from '../core/profile/model';
 import type { Value } from '../core/profile/types';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -72,6 +73,38 @@ export function TagInput({ value, onChange, placeholder, id }: { value: string[]
   );
 }
 
+/** A job description as separate bullet points, the way application forms list them. */
+function BulletsInput({ id, value, onChange }: { id: string; value: Value; onChange: (v: string[]) => void }) {
+  const items = Array.isArray(value) ? value.map(String) : asBullets(value);
+  return (
+    <div className="bullets" role="group" aria-labelledby={`${id}-label`}>
+      {items.map((b, i) => (
+        <div key={i} className="bullet-row">
+          <span aria-hidden className="bullet-dot">
+            •
+          </span>
+          <textarea
+            className="input"
+            rows={Math.max(1, Math.ceil(b.length / 95))}
+            value={b}
+            aria-label={`Bullet point ${i + 1}`}
+            onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value.replace(/\n/g, ' ') : x)))}
+          />
+          <button type="button" className="btn ghost icon" aria-label={`Remove bullet point ${i + 1}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>
+            ×
+          </button>
+        </div>
+      ))}
+      <button type="button" className="btn sm add-bullet" onClick={() => onChange([...items, ''])}>
+        + Add bullet point
+      </button>
+    </div>
+  );
+}
+
+const WIDE = ['longtext', 'list', 'multi', 'bullets'];
+export const isWide = (f: FieldDef) => WIDE.includes(f.type);
+
 const TRISTATE = [
   ['', '—'],
   ['YES', 'Yes'],
@@ -79,8 +112,8 @@ const TRISTATE = [
   ['UNKNOWN', 'Not sure'],
 ];
 
-/** Renders any registry field. The single input component behind every generated form. */
-export function FieldInput({ field, value, onChange, error }: { field: FieldDef; value: Value; onChange: (v: Value) => void; error?: string }) {
+/** Renders any registry field. `flag` marks it red with a note, for values the user should check. */
+export function FieldInput({ field, value, onChange, error, flag }: { field: FieldDef; value: Value; onChange: (v: Value) => void; error?: string; flag?: ReactNode }) {
   const id = useId();
   const listId = `${id}-list`;
   const str = value == null ? '' : String(value);
@@ -138,6 +171,9 @@ export function FieldInput({ field, value, onChange, error }: { field: FieldDef;
       );
       break;
     }
+    case 'bullets':
+      control = <BulletsInput id={id} value={value} onChange={onChange} />;
+      break;
     case 'list':
       control = <TagInput id={id} value={Array.isArray(value) ? value : []} onChange={onChange} />;
       break;
@@ -167,7 +203,7 @@ export function FieldInput({ field, value, onChange, error }: { field: FieldDef;
     }
   }
   return (
-    <div className={cx('field', (field.type === 'longtext' || field.type === 'list' || field.type === 'multi') && 'span-all')}>
+    <div className={cx('field', isWide(field) && 'span-all', !!flag && 'flagged')}>
       <label htmlFor={id} id={`${id}-label`}>
         {field.label}
       </label>
@@ -176,6 +212,11 @@ export function FieldInput({ field, value, onChange, error }: { field: FieldDef;
         <span id={`${id}-hint`} className={error ? 'error' : 'help'}>
           {error ?? field.help}
         </span>
+      )}
+      {flag && (
+        <div className="flag-note" role="note">
+          {flag}
+        </div>
       )}
     </div>
   );

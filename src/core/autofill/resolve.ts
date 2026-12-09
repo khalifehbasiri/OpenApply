@@ -2,7 +2,7 @@ import type { FillInstruction, ScannedField, ScannedOption } from '../../content
 import { findAnswer, type SavedAnswer } from '../applications';
 import { pickDocument, type DocumentKind, type DocumentMeta } from '../documents/documents';
 import type { KB } from '../learning/kb';
-import { isEmpty, records, valueOf } from '../profile/model';
+import { asBullets, isEmpty, records, valueOf } from '../profile/model';
 import type { Profile, Rec, Value } from '../profile/types';
 import type { Match } from '../recognition/recognize';
 import { hasPhrase, normalize } from '../recognition/text';
@@ -113,6 +113,7 @@ function formatMonth(ym: string, field: ScannedField) {
 }
 
 const asText = (def: FieldDef, v: Value): string => {
+  if (def.type === 'bullets') return asBullets(v).map((b) => `• ${b}`).join('\n'); // one text box gets a line per bullet
   if (Array.isArray(v)) return v.join(', ');
   if (def.type === 'tristate') return v === 'YES' ? 'Yes' : v === 'NO' ? 'No' : '';
   if (def.type === 'boolean') return v ? 'Yes' : 'No';
