@@ -252,7 +252,7 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
   if (def.type === 'file') {
     const doc = pickDocument(ctx.docs, DOC_KIND[def.id], def.id === 'documents.resume' ? settings.defaultResumeId : null);
     if (!doc) return row(field, match, 'empty', { note: 'No document of this type in your library' });
-    const confirm = def.id !== 'documents.resume' || settings.confirmResumeUpload;
+    const confirm = def.id !== 'documents.resume' || settings.askBeforeResume;
     return row(field, match, confirm ? 'confirm' : 'ready', { display: doc.name, docId: doc.id, instruction: { key: field.key, value: doc.name }, selected: !confirm && match.confidence >= settings.confidenceThreshold });
   }
 

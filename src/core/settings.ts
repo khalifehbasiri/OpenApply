@@ -12,7 +12,7 @@ export interface Settings {
   confidenceThreshold: number; // 0..1, below this a match is shown but not pre-selected
   preserveExistingValues: boolean;
   useSelfIdentification: boolean; // explicit opt-in for sensitive self-ID autofill
-  confirmResumeUpload: boolean;
+  askBeforeResume: boolean;
   promptIncludeAdditional: boolean;
   defaultResumeId: string | null;
   language: string;
@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   confidenceThreshold: 0.6,
   preserveExistingValues: true,
   useSelfIdentification: false,
-  confirmResumeUpload: true,
+  askBeforeResume: false,
   promptIncludeAdditional: false,
   defaultResumeId: null,
   language: 'en',
