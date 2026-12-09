@@ -8,14 +8,12 @@ export interface Settings {
   resumeSync: boolean;
   learnFromCorrections: boolean;
   trainingMode: boolean;
-  scrollToFields: boolean;
   confidenceThreshold: number; // 0..1, below this a match is shown but not pre-selected
   preserveExistingValues: boolean;
   useSelfIdentification: boolean; // explicit opt-in for sensitive self-ID autofill
   confirmResumeUpload: boolean;
   promptIncludeAdditional: boolean;
   defaultResumeId: string | null;
-  preferredCurrency: string;
   language: string;
 }
 
@@ -27,14 +25,12 @@ export const DEFAULT_SETTINGS: Settings = {
   resumeSync: true,
   learnFromCorrections: true,
   trainingMode: false,
-  scrollToFields: true,
   confidenceThreshold: 0.6,
   preserveExistingValues: true,
   useSelfIdentification: false,
   confirmResumeUpload: true,
   promptIncludeAdditional: false,
   defaultResumeId: null,
-  preferredCurrency: 'USD',
   language: 'en',
 };
 
