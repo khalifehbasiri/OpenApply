@@ -42,6 +42,14 @@ function textOf(el: Element | null): string {
 /** A searchable dropdown (react-select and the like): typing filters a list, and only a picked option counts. */
 export const isCombobox = (el: Element): el is HTMLInputElement => el instanceof HTMLInputElement && el.getAttribute('role') === 'combobox' && /^(list|both)$/.test(el.getAttribute('aria-autocomplete') ?? '');
 
+/** The widget a site draws over a hidden <select> (iCIMS, Select2): a visible combobox right after it. */
+export function widgetOf(el: Element): HTMLElement | null {
+  if (!(el instanceof HTMLSelectElement) || el.multiple) return null;
+  const next = el.nextElementSibling;
+  const w = next?.matches('[role="combobox"]') ? next : next?.querySelector('[role="combobox"]');
+  return w instanceof HTMLElement && !(w instanceof HTMLInputElement) && visible(w) ? w : null;
+}
+
 /** The option shown as chosen beside a combobox's (empty) input. */
 const chosenOption = (el: HTMLInputElement) => clean(el.closest('[class*="control"]')?.querySelector('[class*="single-value"], [class*="singleValue"]')?.textContent);
 
@@ -118,7 +126,7 @@ const base = (el: HTMLElement) => ({
 export function scan(doc: Document = document): ScannedField[] {
   const fields: ScannedField[] = [];
   const groups = new Map<string, HTMLInputElement[]>();
-  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea')].filter((el) => !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly && visible(el));
+  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea')].filter((el) => !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly && (visible(el) || widgetOf(el)));
 
   for (const el of els) {
     const kind = kindOf(el);
@@ -129,7 +137,12 @@ export function scan(doc: Document = document): ScannedField[] {
       groups.get(g)!.push(el as HTMLInputElement);
       if (groups.get(g)!.length > 1) continue; // emitted once, below
     }
-    if (kind === 'select' || kind === 'multiselect') {
+    const widget = kind === 'select' && !visible(el) ? widgetOf(el) : null;
+    if (widget) {
+      // Its list often loads as you search, so it is filled like a searchable dropdown: by the option's text.
+      const s = el as HTMLSelectElement;
+      fields.push({ key: keyOf(el), kind: 'text', label: labelFor(el), ...base(el), required: base(el).required || widget.getAttribute('aria-required') === 'true', options: [], value: s.value && s.value !== '-1' ? clean(s.selectedOptions[0]?.textContent) : '' });
+    } else if (kind === 'select' || kind === 'multiselect') {
       const s = el as HTMLSelectElement;
       const options: ScannedOption[] = [...s.options].filter((o) => !o.disabled).map((o) => ({ value: o.value, label: clean(o.textContent) }));
       fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options, value: kind === 'multiselect' ? [...s.selectedOptions].map((o) => o.value) : s.value });
