@@ -81,7 +81,7 @@ export const FIELDS: FieldDef[] = [
   }),
   f('personal', 'prefix', 'Name prefix', 'enum', { options: ['Mr.', 'Ms.', 'Mrs.', 'Mx.', 'Dr.', 'Prof.'], aliases: ['prefix', 'name prefix', 'salutation'], autocomplete: ['honorific-prefix'] }),
   f('personal', 'suffix', 'Name suffix', 'enum', { options: ['Jr.', 'Sr.', 'II', 'III', 'IV'], aliases: ['suffix', 'name suffix'], autocomplete: ['honorific-suffix'] }),
-  f('personal', 'pronouns', 'Pronouns', 'enum', { options: ['she/her', 'he/him', 'they/them', 'Prefer not to answer'], aliases: ['pronouns', 'preferred pronouns'] }),
+  f('personal', 'pronouns', 'Pronouns', 'enum', { options: ['she/her', 'he/him', 'they/them', 'Prefer not to answer'], aliases: ['pronouns', 'preferred pronouns', 'preferred pronoun', 'pronoun'] }),
 
   // Contact
   f('contact', 'email', 'Primary email', 'email', { core: true, aliases: ['email', 'email address', 'e mail', 'primary email', 'e mail address'], autocomplete: ['email'] }),
@@ -366,6 +366,9 @@ export const FIELDS: FieldDef[] = [
   f('selfId', 'race', 'Race', 'list', { aliases: ['race', 'racial background'], help: 'Several allowed. Use the wording you want forms to receive.', fallback: 'selfId.raceAlt' }),
   // Second choices have no aliases, so they are never matched to a form field on their own.
   f('selfId', 'raceAlt', 'Race, second choice', 'list', { help: 'Tried when a form has none of your first choice.' }),
+  // Canadian Employment Equity questions.
+  f('selfId', 'indigenous', 'Indigenous person (First Nations, Inuit, Métis)', 'enum', { options: YES_NO_DECLINE, aliases: ['indigenous person', 'identify as indigenous', 'identify as an indigenous', 'aboriginal person', 'aboriginal peoples'] }),
+  f('selfId', 'visibleMinority', 'Member of a visible minority', 'enum', { options: YES_NO_DECLINE, aliases: ['visible minority', 'racialized person', 'racialized group'] }),
   f('selfId', 'ethnicity', 'Ethnicity', 'text', { aliases: ['ethnicity', 'ethnic background', 'race ethnicity'], fallback: 'selfId.ethnicityAlt' }),
   f('selfId', 'ethnicityAlt', 'Ethnicity, second choice', 'text', { help: 'Tried when a form has no option for your first choice.' }),
   f('selfId', 'veteran', 'Veteran status', 'enum', {
@@ -374,7 +377,7 @@ export const FIELDS: FieldDef[] = [
   }),
   f('selfId', 'disability', 'Disability status', 'enum', {
     options: ['Yes, I have a disability (or previously had a disability)', 'No, I do not have a disability', 'I do not want to answer'],
-    aliases: ['disability', 'disability status', 'have a disability'],
+    aliases: ['disability', 'disability status', 'have a disability', 'person with a disability', 'non visible disability', 'visible or non visible disability'],
   }),
   f('selfId', 'accommodations', 'Accommodation preferences', 'longtext', { aliases: ['accommodation', 'accommodations', 'reasonable accommodation'] }),
 
