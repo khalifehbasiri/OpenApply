@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { COUNTRIES, CURRENCIES, TIMEZONES } from '../core/registry/countries';
 import type { FieldDef } from '../core/registry/fields';
 import { asBullets } from '../core/profile/model';
@@ -102,6 +102,130 @@ function BulletsInput({ id, value, onChange }: { id: string; value: Value; onCha
   );
 }
 
+/** Options containing the query, those that start with it first. */
+export function filterOptions(options: [string, string][], query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return options;
+  const at = (l: string) => l.toLowerCase().indexOf(q);
+  return [...options.filter(([, l]) => at(l) === 0), ...options.filter(([, l]) => at(l) > 0)];
+}
+
+type SearchSelectProps = {
+  id?: string;
+  options: [value: string, label: string][];
+  value: string;
+  onChange: (v: string | null) => void;
+  /** Keeps typed text that matches no option. */
+  free?: boolean;
+  placeholder?: string;
+  className?: string;
+  'aria-label'?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+};
+
+/** A dropdown you can type into to search, for lists too long to scroll (ARIA combobox). Clearing the text clears the value. */
+export function SearchSelect({ id, options, value, onChange, free, placeholder, className, ...aria }: SearchSelectProps) {
+  const ownId = useId();
+  const inputId = id ?? ownId;
+  const listId = `${inputId}-options`;
+  const label = options.find(([v]) => v === value)?.[1] ?? value;
+  const [query, setQuery] = useState<string | null>(null); // null while closed
+  const [typed, setTyped] = useState(false);
+  const [active, setActive] = useState(0);
+  const shown = query === null ? [] : typed ? filterOptions(options, query) : options;
+  const optId = (i: number) => `${listId}-${i}`;
+
+  useEffect(() => {
+    if (query !== null) document.getElementById(optId(active))?.scrollIntoView({ block: 'nearest' });
+  }, [active, query === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = () => {
+    setQuery(label);
+    setTyped(false);
+    setActive(Math.max(0, options.findIndex(([v]) => v === value)));
+  };
+  const close = () => setQuery(null);
+  const pick = (v: string) => {
+    if (v !== value) onChange(v || null);
+    close();
+  };
+  const commit = () => {
+    if (query === null || !typed) return close();
+    const text = query.trim();
+    const exact = options.find(([, l]) => l.toLowerCase() === text.toLowerCase());
+    if (exact) pick(exact[0]);
+    else if (!text) pick('');
+    else if (free) pick(text);
+    else close(); // nothing chosen: keep the old value
+  };
+
+  return (
+    <div className={cx('search-select', className)}>
+      <input
+        {...aria}
+        id={inputId}
+        className="input"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={query !== null}
+        aria-controls={listId}
+        aria-activedescendant={query !== null && shown[active] ? optId(active) : undefined}
+        autoComplete="off"
+        placeholder={placeholder ?? 'Type to search'}
+        value={query ?? label}
+        onFocus={(e) => {
+          open();
+          e.currentTarget.select();
+        }}
+        onClick={() => query === null && open()}
+        onBlur={commit}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setTyped(true);
+          setActive(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (query === null) return open();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setActive((a) => Math.min(shown.length - 1, Math.max(0, a + step)));
+          } else if (e.key === 'Enter' && query !== null) {
+            e.preventDefault();
+            if (typed && !shown.length) commit();
+            else if (shown[active]) pick(shown[active][0]);
+          } else if (e.key === 'Tab' && typed && !free && shown[active]) {
+            pick(shown[active][0]); // focus moves on as usual
+          } else if (e.key === 'Escape' && query !== null) {
+            e.stopPropagation(); // close the list, not the editor
+            close();
+          }
+        }}
+      />
+      {query !== null && (
+        <ul id={listId} role="listbox" className="search-select-list" aria-label={aria['aria-label']}>
+          {shown.map(([v, l], i) => (
+            <li
+              key={v}
+              id={optId(i)}
+              role="option"
+              aria-selected={i === active}
+              className={cx(v === value && 'chosen')}
+              onMouseDown={(e) => e.preventDefault()} // keep focus in the input
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(v)}
+            >
+              {l}
+            </li>
+          ))}
+          {!shown.length && <li className="search-select-empty">{free ? 'No match: your text will be kept' : 'No match'}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const WIDE = ['longtext', 'list', 'multi', 'bullets'];
 export const isWide = (f: FieldDef) => WIDE.includes(f.type);
 
@@ -115,7 +239,6 @@ const TRISTATE = [
 /** Renders any registry field. `flag` marks it red with a note, for values the user should check. */
 export function FieldInput({ field, value, onChange, error, flag }: { field: FieldDef; value: Value; onChange: (v: Value) => void; error?: string; flag?: ReactNode }) {
   const id = useId();
-  const listId = `${id}-list`;
   const str = value == null ? '' : String(value);
   const common = { id, 'aria-invalid': !!error || undefined, 'aria-describedby': field.help || error ? `${id}-hint` : undefined };
   let control: ReactNode;
@@ -139,17 +262,8 @@ export function FieldInput({ field, value, onChange, error, flag }: { field: Fie
     case 'country':
     case 'currency':
     case 'timezone': {
-      const opts = field.type === 'country' ? COUNTRIES.map((c) => [c.code, c.name]) : (field.type === 'currency' ? CURRENCIES : TIMEZONES).map((x) => [x, x]);
-      control = (
-        <select className="input" {...common} value={str} onChange={(e) => onChange(e.target.value || null)}>
-          <option value="">—</option>
-          {opts.map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-      );
+      const opts = field.type === 'country' ? COUNTRIES.map((c): [string, string] => [c.code, c.name]) : (field.type === 'currency' ? CURRENCIES : TIMEZONES).map((x): [string, string] => [x, x]);
+      control = <SearchSelect {...common} options={opts} value={str} onChange={onChange} />;
       break;
     }
     case 'multi': {
@@ -178,16 +292,7 @@ export function FieldInput({ field, value, onChange, error, flag }: { field: Fie
       control = <TagInput id={id} value={Array.isArray(value) ? value : []} onChange={onChange} />;
       break;
     case 'enum':
-      control = (
-        <>
-          <input className="input" {...common} list={listId} value={str} onChange={(e) => onChange(e.target.value)} placeholder="Choose or type" />
-          <datalist id={listId}>
-            {field.options!.map((o) => (
-              <option key={o} value={o} />
-            ))}
-          </datalist>
-        </>
-      );
+      control = <SearchSelect {...common} options={field.options!.map((o): [string, string] => [o, o])} value={str} onChange={onChange} free placeholder="Choose or type" />;
       break;
     default: {
       const type = { email: 'email', phone: 'tel', url: 'url', month: 'month', date: 'date', number: 'number' }[field.type as string] ?? 'text';

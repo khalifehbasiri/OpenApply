@@ -20,7 +20,7 @@ A private, local-first browser extension that fills in job applications for you.
 - A summary shows what still needs you. **Review fields** lists every field with its mapping and confidence, so you can confirm salary or a cover letter upload, map an unknown field, or correct a mapping for one site or everywhere (Training Mode).
 - **Learn from my edits** turns the changes you made on the page into suggestions: a site format, a new mapping, a profile update proposal or a saved answer.
 - **Answer questions** builds a prompt for open-ended questions to paste into the AI you already use. It contains the job description, your chosen resume and relevant projects and stories. Contact details, identity, self-identification and references are never included. You can paste the reply back and fill it.
-- **Your autofill information** opens your profile as a modal over the page: sections on the left, the form on the right, one Save button. Close it with ✕, Escape or a click outside.
+- **Your autofill information** opens your profile as a modal over the page: sections on the left, the form on the right, one Save button. Close it with ✕, Escape or a click outside. Long lists (country, currency, time zone and the other choices) are searchable: type a few letters, then pick with a click, Enter or Tab.
 
 **Dashboard.**
 
