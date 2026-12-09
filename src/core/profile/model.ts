@@ -1,0 +1,130 @@
+import { COUNTRIES } from '../registry/countries';
+import { FIELDS, SECTIONS, getField, getSection, type FieldDef } from '../registry/fields';
+import type { Profile, ProvenanceSource, Rec, Value } from './types';
+
+export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
+export const now = () => new Date().toISOString();
+
+export const isEmpty = (v: Value) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
+
+export function emptyProfile(): Profile {
+  return {
+    version: 1,
+    data: Object.fromEntries(SECTIONS.filter((s) => !s.list).map((s) => [s.id, {}])),
+    lists: Object.fromEntries(SECTIONS.filter((s) => s.list).map((s) => [s.id, []])),
+    provenance: {},
+    updatedAt: now(),
+  };
+}
+
+/** Fill in sections added to the registry after this profile was saved. */
+export function upgradeProfile(p: Profile): Profile {
+  const base = emptyProfile();
+  return { ...base, ...p, data: { ...base.data, ...p.data }, lists: { ...base.lists, ...p.lists } };
+}
+
+export const records = (p: Profile, section: string): Rec[] => p.lists[section] ?? [];
+
+/** Stored value, or the derived value when nothing is stored. Index selects the list record. */
+export function valueOf(p: Profile, fieldId: string, index = 0): Value {
+  const f = getField(fieldId);
+  if (!f) return undefined;
+  const stored = f.computed ? undefined : getSection(f.section)?.list ? p.lists[f.section]?.[index]?.[f.key] : p.data[f.section]?.[f.key];
+  return isEmpty(stored) ? f.derive?.(p, index) : stored;
+}
+
+export function setValue(p: Profile, fieldId: string, value: Value, recordId?: string, source: ProvenanceSource = 'manual', documentId?: string): Profile {
+  const f = getField(fieldId);
+  if (!f || f.computed) throw new Error(`Cannot set ${fieldId}`);
+  const next = structuredClone(p);
+  if (getSection(f.section)?.list) {
+    const r = next.lists[f.section]?.find((x) => x.id === recordId);
+    if (!r) throw new Error(`No ${f.section} record ${recordId}`);
+    r[f.key] = value;
+  } else {
+    (next.data[f.section] ??= {})[f.key] = value;
+  }
+  stamp(next, recordId ? `${f.section}:${recordId}` : fieldId, source, documentId);
+  return next;
+}
+
+export function stamp(p: Profile, key: string, source: ProvenanceSource, documentId?: string) {
+  const t = now();
+  const prev = p.provenance[key];
+  p.provenance[key] = { source, addedAt: prev?.addedAt ?? t, updatedAt: t, confirmedAt: source === 'manual' ? t : prev?.confirmedAt, documentId: documentId ?? prev?.documentId };
+  p.updatedAt = t;
+}
+
+export function recordTitle(section: string, r: Rec): string {
+  const keys = getSection(section)?.titleKeys ?? [];
+  const parts = keys.map((k) => r[k]).filter((v) => !isEmpty(v)).map(String);
+  if (section === 'workAuth' || section === 'compensationContexts') parts[0] &&= COUNTRIES.find((c) => c.code === parts[0])?.name ?? parts[0];
+  return parts.join(section === 'work' ? ' at ' : ' · ') || 'Untitled';
+}
+
+// --- validation (driven by field type) ---
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE = /^\+?[\d\s().-]{6,20}$/;
+
+export function validateValue(f: FieldDef, v: Value): string | undefined {
+  if (isEmpty(v)) return undefined; // required-on-a-website never means required here
+  const s = String(v).trim();
+  switch (f.type) {
+    case 'email':
+      return EMAIL.test(s) ? undefined : 'Enter a valid email address.';
+    case 'phone':
+      return PHONE.test(s) && s.replace(/\D/g, '').length >= 6 ? undefined : 'Enter a valid phone number.';
+    case 'url':
+      try {
+        return /^https?:$/.test(new URL(s).protocol) ? undefined : 'Use an http(s) link.';
+      } catch {
+        return 'Enter a full link, starting with https://';
+      }
+    case 'month':
+      return /^\d{4}-(0[1-9]|1[0-2])$/.test(s) ? undefined : 'Use year and month.';
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)) ? undefined : 'Enter a valid date.';
+    case 'number':
+      return Number.isFinite(Number(s)) ? undefined : 'Enter a number.';
+    case 'country':
+      return COUNTRIES.some((c) => c.code === s) ? undefined : 'Choose a country from the list.';
+  }
+  if (f.id === 'contact.phoneCountryCode' && !/^\+\d{1,4}$/.test(s)) return 'Use + and digits, e.g. +44.';
+  return undefined;
+}
+
+/** Errors keyed by field id, or "fieldId#recordId" for list records. */
+export function validateProfile(p: Profile): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const f of FIELDS) {
+    if (f.computed) continue;
+    if (getSection(f.section)?.list) {
+      for (const r of records(p, f.section)) {
+        const e = validateValue(f, r[f.key]);
+        if (e) errors[`${f.id}#${r.id}`] = e;
+      }
+    } else {
+      const e = validateValue(f, p.data[f.section]?.[f.key]);
+      if (e) errors[f.id] = e;
+    }
+  }
+  for (const r of records(p, 'workAuth')) {
+    if (records(p, 'workAuth').filter((x) => x.country && x.country === r.country).length > 1) errors[`workAuth.country#${r.id}`] = 'Only one record per country.';
+  }
+  return errors;
+}
+
+/** Profile completion over core fields. Optional and sensitive disclosures never count against it. */
+export function completion(p: Profile) {
+  const items: boolean[] = [];
+  const listsCounted = new Set<string>();
+  for (const f of FIELDS.filter((x) => x.core && x.sensitivity !== 'sensitive')) {
+    if (getSection(f.section)?.list) {
+      if (!listsCounted.has(f.section)) items.push(records(p, f.section).length > 0);
+      listsCounted.add(f.section);
+    } else items.push(!isEmpty(valueOf(p, f.id)));
+  }
+  items.push(records(p, 'skills').length > 0, records(p, 'workAuth').length > 0);
+  const done = items.filter(Boolean).length;
+  return { done, total: items.length, percent: Math.round((done / items.length) * 100) };
+}
