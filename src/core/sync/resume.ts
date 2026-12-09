@@ -1,6 +1,7 @@
 import { isEmpty, records } from '../profile/model';
 import { findSkill, parseSkillList } from '../profile/skills';
 import type { Profile, Rec, Value } from '../profile/types';
+import { FIELDS } from '../registry/fields';
 import { SKILL_TERMS, lookupSkill } from '../registry/skills';
 import { propose, proposeRecord, type Proposal } from './proposals';
 import { parseEducation, parseName, parseWork, resumeLines, type Entry } from './resume-sections';
@@ -121,10 +122,20 @@ export function resumeProposals(profile: Profile, facts: ResumeFacts, doc: { id:
   for (const [section, entries, same] of sections) {
     for (const entry of entries) {
       const saved = records(profile, section).find((r) => same(r, entry));
-      if (!saved) out.push(proposeRecord(section, entry, source));
+      if (!saved) {
+        const { review, ...fields } = entry;
+        const missing = FIELDS.filter((f) => f.section === section && f.core && isEmpty(fields[f.key])).map((f) => f.key);
+        const prop = proposeRecord(section, fields, source);
+        if (prop) out.push({ ...prop, review: [...new Set([...((review as string[]) ?? []), ...missing])] });
+        continue;
+      }
       else for (const [k, v] of Object.entries(entry)) if (isEmpty(saved[k])) out.push(propose(profile, { path: `${section}.${k}`, recordId: saved.id, proposed: v, source, scope: 'global' }));
     }
   }
   for (const s of facts.skills) if (!findSkill(records(profile, 'skills'), s)) out.push(propose(profile, { path: 'skills', proposed: s, source, scope: 'global' }));
-  return out.filter((x): x is Proposal => !!x);
+  // The first import fills an empty profile without asking; after that, additions and changes are reviewed.
+  const had = (s: string) => records(profile, s).length > 0;
+  return out
+    .filter((x): x is Proposal => !!x)
+    .map((p) => ({ ...p, auto: p.record ? !had(p.path) : p.path === 'skills' ? !had('skills') : p.kind === 'add' && !/\.alt(Email|Phone)$/.test(p.path) }));
 }

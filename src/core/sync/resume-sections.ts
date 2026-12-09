@@ -59,7 +59,11 @@ interface Dated {
   expected: boolean;
   single: boolean;
   asEnd?: string; // a lone date read as an end, e.g. a graduation year
+  bareFrom: boolean; // only a year was written, so the month is assumed
+  bareTo: boolean;
 }
+
+const YEAR_ONLY = /^(?:19|20)\d{2}$/;
 
 function dated(line: string): Dated | undefined {
   if (BULLET.test(line)) return undefined;
@@ -78,6 +82,8 @@ function dated(line: string): Dated | undefined {
     expected: /expect|anticip/i.test(word),
     single: !to,
     asEnd: to ? undefined : toMonth(from, true),
+    bareFrom: YEAR_ONLY.test(from.trim()),
+    bareTo: !!to && !ongoing && YEAR_ONLY.test(to.trim()),
   };
 }
 
@@ -166,9 +172,14 @@ function resolve(list: Block[], rank: (s: string) => number) {
     let role: string | undefined;
     let name: string | undefined;
     let location = b.location;
-    if (b.main && partner) [role, name] = order(b.main, partner, rank);
-    else if (!b.main && b.heads.length >= 2) [role, name] = order(b.heads.at(-1)!, b.heads.at(-2)!, rank);
-    else if (b.main || partner) {
+    let unsure = false; // nothing told the role and the place apart, so layout decided
+    if (b.main && partner) {
+      [role, name] = order(b.main, partner, rank);
+      unsure = rank(b.main) === rank(partner);
+    } else if (!b.main && b.heads.length >= 2) {
+      [role, name] = order(b.heads.at(-1)!, b.heads.at(-2)!, rank);
+      unsure = rank(b.heads.at(-1)!) === rank(b.heads.at(-2)!);
+    } else if (b.main || partner) {
       const one = (b.main || partner)!;
       const split = splitOne(one, rank);
       if (split) [role, name] = split;
@@ -179,7 +190,7 @@ function resolve(list: Block[], rank: (s: string) => number) {
       else name = one;
     }
     if (name) place = { name, location };
-    return { role, name, location, b };
+    return { role, name, location, unsure, b };
   });
 }
 
@@ -218,7 +229,7 @@ export function parseWork(lines: string[]): Entry[] {
   return sections(lines, 'work')
     .flatMap((s) => resolve(blocks(s), titleRank))
     .filter((r) => r.role || r.name)
-    .map(({ role = '', name, location, b }) =>
+    .map(({ role = '', name, location, unsure, b }) =>
       compact({
         company: name,
         title: role.replace(TYPE_NOTE, '').trim(),
@@ -228,7 +239,8 @@ export function parseWork(lines: string[]): Entry[] {
         start: b.d.from,
         end: b.d.to,
         current: b.d.current || undefined,
-        description: b.body.map((x) => `- ${x}`).join('\n'),
+        description: b.body,
+        review: [...(b.d.bareFrom ? ['start'] : []), ...(b.d.bareTo ? ['end'] : []), ...(unsure ? ['title', 'company'] : [])],
       }),
     );
 }
@@ -269,7 +281,7 @@ export function parseEducation(lines: string[]): Entry[] {
   return sections(lines, 'education')
     .flatMap((s) => resolve(blocks(s), degreeRank))
     .filter((r) => r.role || r.name)
-    .map(({ role = '', name, location, b }) => {
+    .map(({ role = '', name, location, unsure, b }) => {
       const gpa = [role, ...b.body].join('\n').match(GPA);
       const degree = role.replace(/[,;|(]?\s*\b(?:c?gpa|grade point average)\b.*$/i, '').trim();
       const degreeType = DEGREES.find(([re]) => re.test(degree))?.[1];
@@ -294,6 +306,7 @@ export function parseEducation(lines: string[]): Entry[] {
           .filter((x) => x !== coursework && !GPA_ONLY.test(x))
           .map((x) => `- ${x}`)
           .join('\n'),
+        review: [...(!b.d.single && b.d.bareFrom ? ['start'] : []), ...((b.d.single ? b.d.bareFrom : b.d.bareTo) ? ['end'] : []), ...(unsure ? ['school'] : [])],
       });
     });
 }

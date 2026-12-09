@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProfile, records } from '../profile/model';
-import { applyProposal, mergeProposals, revertProposal } from './proposals';
+import { asBullets, confirmField, emptyProfile, records, reviewCount, reviewNotes, setValue } from '../profile/model';
+import { applyProposal, applyProposals, mergeProposals, revertProposal } from './proposals';
 import { parseResume, resumeProposals } from './resume';
 import { parseEducation, parseName, parseWork, resumeLines } from './resume-sections';
 
@@ -50,11 +50,13 @@ describe('resume sections', () => {
       ['Lumen', 'Frontend Developer'],
     ]);
     expect(work[0]).toMatchObject({ employmentType: 'Freelance', location: 'Remote', arrangement: 'Remote', start: '2026-09', end: '2026-12' });
-    expect(work[0].description).toBe(
-      '- Built an analytics pipeline that summarizes recurring customer questions, objections and purchase motivations into merchant insights; added privacy filtering and admin review.\n- Developed a React and TypeScript dashboard.',
-    );
+    expect(work[0].description).toEqual([
+      'Built an analytics pipeline that summarizes recurring customer questions, objections and purchase motivations into merchant insights; added privacy filtering and admin review.',
+      'Developed a React and TypeScript dashboard.',
+    ]);
+    expect(work[0].review).toBeUndefined(); // nothing guessed
     expect(work[2]).toMatchObject({ employmentType: 'Internship', location: 'Ottawa, ON', start: '2023-09', end: '2024-08' });
-    expect(String(work[2].description)).toContain('export metadata across 420 TB+');
+    expect(work[2].description).toEqual(['Engineered a multithreaded Python storage explorer with SQLite to search and export metadata across 420 TB+ of storage.']);
   });
 
   it('reads degrees with field, minor, GPA and coursework', () => {
@@ -133,5 +135,48 @@ describe('resume records sync', () => {
     profile.lists.work = [{ id: 'w1', company: 'Northwind', title: 'Software Engineer', start: '2026-08' }];
     const props = resumeProposals(profile, parseResume(RESUME), doc).filter((p) => p.recordId === 'w1');
     expect(props.map((p) => p.path).sort()).toEqual(['work.arrangement', 'work.description', 'work.employmentType', 'work.end', 'work.location']);
+  });
+});
+
+describe('first import and review flags', () => {
+  const doc = { id: 'd1', name: 'resume.pdf' };
+
+  it('saves into an empty profile without asking, and asks about later additions', () => {
+    const first = resumeProposals(emptyProfile(), parseResume(RESUME), doc);
+    expect(first.filter((p) => !p.auto).map((p) => p.path)).toEqual([]);
+
+    const profile = emptyProfile();
+    profile.lists.work = [{ id: 'w1', company: 'Northwind', title: 'Software Engineer' }];
+    profile.lists.skills = [{ id: 's1', name: 'Python', aliases: [] }];
+    profile.data.contact = { email: 'other@example.com' };
+    const later = resumeProposals(profile, parseResume(RESUME), doc);
+    const asked = (path: string) => later.filter((p) => p.path === path).every((p) => !p.auto);
+    expect(asked('work') && asked('skills') && asked('contact.altEmail')).toBe(true);
+    expect(later.find((p) => p.path === 'work.end' && p.recordId === 'w1')?.auto).toBe(true); // an empty detail of a saved job
+    expect(later.find((p) => p.path === 'education')?.auto).toBe(true); // no education saved yet
+  });
+
+  it('flags guessed and missing details until edited or confirmed', () => {
+    const text = 'Experience\nPlatform Engineer\tJan 2021 – Present\n- Ran things.\nData Scientist at Shopify    2018 - 2020\n- Built models.';
+    const [platform, scientist] = resumeProposals(emptyProfile(), parseResume(text), doc).filter((p) => p.path === 'work');
+    expect(platform.review).toEqual(['company']); // a title with no employer anywhere above it
+    expect(scientist.review).toEqual(['start', 'end']); // only years
+
+    let profile = applyProposals(emptyProfile(), [platform, scientist]).profile;
+    const [a, b] = records(profile, 'work');
+    expect(Object.keys(reviewNotes(profile, 'work', a))).toEqual(['company']);
+    expect(reviewNotes(profile, 'work', b).start).toMatch(/year/);
+    expect(reviewCount(profile)).toBe(3);
+
+    profile = setValue(profile, 'work.company', 'Acme', a.id); // editing clears the flag
+    profile = confirmField(profile, 'work', b.id, 'start'); // so does "Looks right"
+    expect(reviewCount(profile)).toBe(1);
+    profile = setValue(profile, 'work.title', 'Senior Data Scientist', b.id, 'resume'); // a non-manual change keeps it
+    expect(reviewCount(profile)).toBe(1);
+  });
+
+  it('reads job descriptions saved as one text, one bullet per line', () => {
+    expect(asBullets('- Built a thing\n• Shipped another\n\nLed a team')).toEqual(['Built a thing', 'Shipped another', 'Led a team']);
+    expect(asBullets(['One', 'Two'])).toEqual(['One', 'Two']);
   });
 });

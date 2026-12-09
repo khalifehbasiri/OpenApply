@@ -12,6 +12,8 @@ export interface Proposal {
   path: string;
   recordId?: string; // for a new record, set once it is applied
   record?: Record<string, Value>;
+  review?: string[]; // fields of a new record to flag for the user (guessed or missing)
+  auto?: boolean; // fills something empty: saved on import without asking
   label: string;
   kind: 'add' | 'modify' | 'conflict';
   previous?: Value;
@@ -66,6 +68,21 @@ export function mergeProposals(existing: Proposal[], incoming: (Proposal | null)
 
 const sourceType = (p: Proposal): ProvenanceSource => (p.source.type === 'resume' ? 'resume' : 'application');
 
+/** Apply several in order. One whose record was deleted since is marked rejected instead. */
+export function applyProposals(profile: Profile, list: Proposal[]): { profile: Profile; done: Map<string, Proposal> } {
+  const done = new Map<string, Proposal>();
+  for (const prop of list) {
+    try {
+      const r = applyProposal(profile, prop);
+      profile = r.profile;
+      done.set(prop.id, r.proposal);
+    } catch {
+      done.set(prop.id, { ...prop, status: 'rejected', resolvedAt: now() });
+    }
+  }
+  return { profile, done };
+}
+
 /** Apply an accepted proposal. The previous value stays on the proposal for revert. */
 export function applyProposal(profile: Profile, prop: Proposal): { profile: Profile; proposal: Proposal } {
   let next: Profile;
@@ -83,6 +100,7 @@ export function applyProposal(profile: Profile, prop: Proposal): { profile: Prof
     list.splice(at < 0 ? list.length : at, 0, { ...prop.record, id });
     next.lists[prop.path] = list;
     stamp(next, `${prop.path}:${id}`, sourceType(prop), prop.source.documentId);
+    if (prop.review?.length) next.provenance[`${prop.path}:${id}`].review = [...prop.review];
     return { profile: next, proposal: { ...prop, recordId: id, status: 'applied', resolvedAt: now() } };
   } else {
     next = setValue(profile, prop.path, prop.proposed, prop.recordId, sourceType(prop), prop.source.documentId);
