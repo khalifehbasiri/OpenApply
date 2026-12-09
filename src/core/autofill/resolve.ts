@@ -224,12 +224,18 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
   const { profile, settings, job } = ctx;
   if (field.kind === 'password') return row(field, match, 'skipped', { note: 'Left to your browser password manager' });
 
-  if (match.openEnded && !match.target) {
-    const saved = findAnswer(ctx.answers, field.label, job);
-    if (saved && ['textarea', 'text'].includes(field.kind))
-      return row(field, match, 'confirm', { display: saved.answer, instruction: { key: field.key, value: saved.answer }, note: `Saved ${saved.scope.type} answer` });
-    return row(field, match, 'openEnded', { note: 'Open-ended: use the Prompt Builder or answer it yourself' });
+  // An answer the user saved for this exact question comes first: they gave it, OpenApply only guessed.
+  const saved = field.label ? findAnswer(ctx.answers, field.label, job) : undefined;
+  if (saved) {
+    const box = field.kind === 'checkbox';
+    const r = toInstruction(field, box ? ({ type: 'boolean' } as FieldDef) : undefined, box ? /^(yes|true|checked)\b/i.test(saved.answer) : saved.answer, ctx);
+    if (r.instruction) {
+      const essay = saved.answer.length > 80 || saved.answer.includes('\n'); // long answers and consent boxes still wait for a look
+      const note = saved.scope.type === 'general' ? 'Your saved answer' : `Your saved answer for this ${saved.scope.type}`;
+      return finalize(field, { ...match, target: null, confidence: 1, reason: note }, { ...r, note }, settings, essay || box);
+    }
   }
+  if (match.openEnded && !match.target) return row(field, match, 'openEnded', { note: 'Open-ended: use the Prompt Builder or answer it yourself' });
   if (!match.target) return row(field, match, 'unknown', { note: match.reason });
   if (match.target === 'ignore') return row(field, match, 'skipped', { note: 'You chose to ignore this field' });
 
