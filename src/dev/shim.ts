@@ -30,7 +30,8 @@ const updated = new Set<Listener>();
 frame()?.addEventListener('load', () => updated.forEach((l) => l(1, { status: 'complete' }, tab()[0])));
 
 Object.assign((globalThis as unknown as { chrome: object }).chrome, {
-  runtime: { getURL: (p: string) => `/${p}`, id: 'dev' },
+  // Extension pages map to their dev copies under /dev/, which load this shim.
+  runtime: { getURL: (p: string) => (p.split(/[?#]/)[0].endsWith('.html') ? `/dev/${p}` : `/${p}`), id: 'dev' },
   tabs: {
     create: ({ url }: { url: string }) => open(url),
     query: async () => tab(),
