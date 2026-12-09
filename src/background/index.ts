@@ -1,4 +1,6 @@
+import { forgetJob, rememberJob } from '../core/job/recent';
 import { getSettings } from '../core/settings';
+import { jobFromTab } from '../sidepanel/page';
 import { lock, shouldAutoLock } from '../core/vault/vault';
 import { frameUrl } from '../ui/editor-link';
 
@@ -60,8 +62,18 @@ chrome.action.onClicked.addListener((tab) => {
   void openPanel(tab);
 });
 
+/** Reads a job page the floating button reported and keeps its posting for the application pages that follow. */
+async function capturePosting(tabId: number) {
+  if (!(await getSettings()).detectJobs) return;
+  const job = await jobFromTab(tabId).catch(() => null);
+  if (job?.source === 'json-ld') await rememberJob(tabId, job);
+}
+chrome.tabs.onRemoved.addListener((id) => void forgetJob(id));
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (msg?.type !== 'openapply:togglePanel' || sender.id !== chrome.runtime.id || !sender.tab?.id) return;
+  if (sender.id !== chrome.runtime.id || !sender.tab?.id) return;
+  if (msg?.type === 'openapply:jobPage' && sender.frameId === 0) return void capturePosting(sender.tab.id).catch(console.error);
+  if (msg?.type !== 'openapply:togglePanel') return;
   openPanel(sender.tab).then((ok) => reply({ ok }));
   return true;
 });
