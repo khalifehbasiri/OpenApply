@@ -57,6 +57,16 @@ describe('profile values', () => {
     p = setValue(p, 'selfId.gender', 'Decline to self-identify');
     expect(completion(p)).toEqual(before);
   });
+
+  it('names what is missing and where to add it', () => {
+    let p = emptyProfile();
+    const missing = () => completion(p).missing;
+    expect(missing().find((m) => m.field === 'contact.email')).toMatchObject({ page: 'contact' });
+    expect(missing().find((m) => m.label === 'Work authorization')).toMatchObject({ page: 'workAuth' });
+    p = setValue(p, 'contact.email', 'jordan@example.com');
+    expect(missing().some((m) => m.field === 'contact.email')).toBe(false);
+    expect(completion(p).done).toBe(completion(p).total - missing().length);
+  });
 });
 
 describe('skills', () => {

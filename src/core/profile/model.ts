@@ -147,16 +147,24 @@ export function validateProfile(p: Profile): Record<string, string> {
 }
 
 /** Profile completion over core fields. Optional and sensitive disclosures never count against it. */
+/** Core items filled, and the missing ones with the editor page (and field) to add each. */
 export function completion(p: Profile) {
-  const items: boolean[] = [];
+  const missing: { label: string; page: string; field?: string }[] = [];
+  let total = 0;
+  const check = (ok: boolean, label: string, section: string, field?: string) => {
+    total++;
+    if (!ok) missing.push({ label, page: getSection(section)?.page ?? section, field });
+  };
   const listsCounted = new Set<string>();
   for (const f of FIELDS.filter((x) => x.core && x.sensitivity !== 'sensitive')) {
-    if (getSection(f.section)?.list) {
-      if (!listsCounted.has(f.section)) items.push(records(p, f.section).length > 0);
+    const s = getSection(f.section);
+    if (s?.list) {
+      if (!listsCounted.has(f.section)) check(records(p, f.section).length > 0, s.label, f.section);
       listsCounted.add(f.section);
-    } else items.push(!isEmpty(valueOf(p, f.id)));
+    } else check(!isEmpty(valueOf(p, f.id)), f.label, f.section, f.id);
   }
-  items.push(records(p, 'skills').length > 0, records(p, 'workAuth').length > 0);
-  const done = items.filter(Boolean).length;
-  return { done, total: items.length, percent: Math.round((done / items.length) * 100) };
+  check(records(p, 'skills').length > 0, 'Skills', 'skills');
+  check(records(p, 'workAuth').length > 0, 'Work authorization', 'workAuth');
+  const done = total - missing.length;
+  return { done, total, percent: Math.round((done / total) * 100), missing };
 }

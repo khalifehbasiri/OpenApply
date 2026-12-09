@@ -111,6 +111,11 @@ function Panel() {
   const pending = proposals.data.filter((x) => x.status === 'pending').length;
   const toCheck = reviewCount(profile.data);
   const flaggedSection = Object.keys(profile.data.lists).find((s) => reviewCount(profile.data, [s]) > 0);
+  const filled = completion(profile.data);
+  const next = filled.missing[0];
+  const missingText = next ? `Missing: ${filled.missing.slice(0, 3).map((m) => m.label).join(', ')}${filled.missing.length > 3 ? ` and ${filled.missing.length - 3} more` : ''}` : 'Profile complete';
+  // Fields to check come first, then the first missing item, focused.
+  const profileLink = flaggedSection ? (getSection(flaggedSection)?.page ?? flaggedSection) : next ? `${next.page}${next.field ? `?focus=${next.field}` : ''}` : 'personal';
 
   const data: PanelData = { tab, host, job, jobContext, jobCountry, setJobCountry, settings, profile, kb, docs: docs.data, answers, applications, proposals, questions, setQuestions };
 
@@ -153,9 +158,9 @@ function Panel() {
             <nav className="card list-card" aria-label="Your information">
               <Row
                 title="Your autofill information"
-                sub={toCheck ? `${toCheck} imported field${toCheck > 1 ? 's' : ''} to check` : `Profile ${completion(profile.data).percent}% complete`}
+                sub={toCheck ? `${toCheck} imported field${toCheck > 1 ? 's' : ''} to check` : `${filled.percent}% complete. ${missingText}`}
                 warn={toCheck > 0}
-                onClick={() => openEditor(`#/${flaggedSection ? (getSection(flaggedSection)?.page ?? flaggedSection) : 'personal'}`)}
+                onClick={() => openEditor(`#/${profileLink}`)}
               />
               <Row title="Resume" sub={resume?.name ?? 'No resume yet: add one'} onClick={() => openEditor('#/documents')} />
               <Row title="Cover letter" sub={cover?.name ?? 'None'} onClick={() => openEditor('#/documents')} />
