@@ -167,6 +167,7 @@ textarea.input { height: auto; min-height: 84px; padding: 8px 10px; resize: vert
 .callout.accent { background: var(--accent-weak); border-color: transparent; }
 .callout.warning { background: var(--warning-weak); border-color: transparent; color: var(--text); }
 .callout.danger { background: var(--danger-weak); border-color: transparent; }
+.callout .btn { height: auto; min-height: 34px; padding-block: 6px; max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 
 /* Collapsible records */
 details.record { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
