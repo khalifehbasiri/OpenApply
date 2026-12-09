@@ -2,7 +2,7 @@
 import type { FillInstruction, FillResult, JobPosting, ScannedField } from '../content/types';
 import { isFramed } from '../ui/editor-link';
 
-type Api = { scan: () => ScannedField[]; fill: (i: FillInstruction[]) => FillResult[]; reveal: (k: string) => boolean; job: () => JobPosting; openEditor: (url: string) => Promise<boolean> };
+type Api = { scan: () => ScannedField[]; fill: (i: FillInstruction[]) => Promise<FillResult[]>; reveal: (k: string) => boolean; job: () => JobPosting; openEditor: (url: string) => Promise<boolean> };
 type Win = { __openapply?: Api };
 
 export class PageError extends Error {}

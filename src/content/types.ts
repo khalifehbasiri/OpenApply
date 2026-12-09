@@ -40,6 +40,8 @@ export interface ScannedField {
 export interface FillInstruction {
   key: string;
   value: string | string[] | boolean;
+  /** Answers to try in a searchable dropdown when the list has no option for the first. */
+  alternatives?: string[];
   file?: { name: string; type: string; data: string };
 }
 

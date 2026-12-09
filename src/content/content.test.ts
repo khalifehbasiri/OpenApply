@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fill } from './fill';
+import { fill, optionScore } from './fill';
 import { looksLikeJobPage } from './detect';
 import { extractJob } from './job';
 import { scan } from './scan';
@@ -46,13 +46,13 @@ describe('scanner', () => {
 });
 
 describe('filler', () => {
-  it('fills text, select and radio with input events', () => {
+  it('fills text, select and radio with input events', async () => {
     const fields = scan();
     const key = (label: string) => fields.find((f) => f.label === label)!;
     const events: string[] = [];
     document.getElementById('fn')!.addEventListener('input', () => events.push('input'));
     const radio = key('Are you legally authorized to work in Canada?');
-    const res = fill([
+    const res = await fill([
       { key: key('Forename *').key, value: 'Ada' },
       { key: key('Degree').key, value: 'b' },
       { key: radio.key, value: radio.options[0].value },
@@ -65,18 +65,18 @@ describe('filler', () => {
     expect(events).toEqual(['input']);
   });
 
-  it('never fills passwords and never submits', () => {
+  it('never fills passwords and never submits', async () => {
     let submitted = false;
     document.querySelector('form')!.addEventListener('submit', (e) => ((submitted = true), e.preventDefault()));
     const pw = scan().find((f) => f.kind === 'password')!;
-    expect(fill([{ key: pw.key, value: 'hunter2' }])[0]).toMatchObject({ ok: false });
+    expect((await fill([{ key: pw.key, value: 'hunter2' }]))[0]).toMatchObject({ ok: false });
     expect((document.querySelector('[name=pw]') as HTMLInputElement).value).toBe('');
     expect(submitted).toBe(false);
   });
 
-  it('refuses options that do not exist', () => {
+  it('refuses options that do not exist', async () => {
     const deg = scan().find((f) => f.label === 'Degree')!;
-    expect(fill([{ key: deg.key, value: 'phd' }])[0].ok).toBe(false);
+    expect((await fill([{ key: deg.key, value: 'phd' }]))[0].ok).toBe(false);
   });
 });
 
@@ -119,5 +119,102 @@ describe('job page detection', () => {
     expect(looksLikeJobPage(page('<h1>News</h1><input type="email">'), 'https://news.example.com/article')).toBe(false);
     expect(looksLikeJobPage(page('<h1>Jobs report</h1>'), 'https://example.com/blog/jobsreport')).toBe(false);
     expect(looksLikeJobPage(page('<p>hi</p>'), 'https://notgreenhouse.io.example.com/')).toBe(false);
+  });
+});
+
+/** A react-select-like dropdown: typing filters a list (shown after a delay, like a location search); only a click picks. */
+function searchableDropdown(id: string, options: string[], delayMs = 0, { wholeQuery = false } = {}) {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    `<label id="${id}-label">${id}</label><div class="select__control"><div class="select__single-value"></div><input id="${id}" role="combobox" aria-autocomplete="list" aria-labelledby="${id}-label"></div><div id="${id}-listbox"></div>`,
+  );
+  const input = document.getElementById(id) as HTMLInputElement;
+  const list = document.getElementById(`${id}-listbox`)!;
+  const chosen = input.previousElementSibling!;
+  input.addEventListener('input', () =>
+    setTimeout(() => {
+      input.setAttribute('aria-controls', `${id}-listbox`);
+      const q = wholeQuery ? input.value.toLowerCase() : input.value.toLowerCase().split(',')[0];
+      const hits = options.filter((o) => o.toLowerCase().includes(q));
+      if (wholeQuery && !hits.length) return input.removeAttribute('aria-controls'); // like a location search: nothing found, no list
+      list.innerHTML = hits.map((o) => `<div role="option">${o}</div>`).join('');
+      list.querySelectorAll('[role=option]').forEach((o) =>
+        o.addEventListener('click', () => {
+          chosen.textContent = o.textContent;
+          input.value = '';
+          list.innerHTML = '';
+        }),
+      );
+    }, delayMs),
+  );
+  return { input, chosen };
+}
+
+describe('searchable dropdowns', () => {
+  it('picks the matching option instead of leaving typed text', async () => {
+    const place = searchableDropdown('location', ['Ottawa South, Ontario, Canada', 'Ottawa, Ontario, Canada', 'Ottawa, Illinois, United States'], 150);
+    const sponsor = searchableDropdown('sponsor', ['Yes', 'No']);
+    const fields = scan();
+    const key = (label: string) => fields.find((f) => f.label === label)!.key;
+    const res = await fill([
+      { key: key('location'), value: 'Ottawa, ON, Canada' },
+      { key: key('sponsor'), value: 'No' },
+    ]);
+    expect(res.map((r) => r.ok)).toEqual([true, true]);
+    expect(place.chosen.textContent).toBe('Ottawa, Ontario, Canada');
+    expect(sponsor.chosen.textContent).toBe('No');
+    expect(scan().find((f) => f.label === 'sponsor')!.value).toBe('No'); // a picked option counts as filled
+  });
+
+  it('reports a list without a match and leaves no stray text', async () => {
+    const { input, chosen } = searchableDropdown('gender', ['Man', 'Woman', 'Non-binary']);
+    const res = await fill([{ key: scan().find((f) => f.label === 'gender')!.key, value: 'Decline to self-identify' }], document, 1500);
+    expect(res[0]).toMatchObject({ ok: false });
+    expect(input.value).toBe('');
+    expect(chosen.textContent).toBe('');
+  });
+
+  it('tries the second answer when the list has no option for the first', async () => {
+    const { chosen } = searchableDropdown('race', ['White', 'Black', 'Asian']);
+    const res = await fill([{ key: scan().find((f) => f.label === 'race')!.key, value: 'Black or African American', alternatives: ['Black'] }], document, 1500);
+    expect(res[0].ok).toBe(true);
+    expect(chosen.textContent).toBe('Black');
+  });
+
+  it('retries with the city when the full place finds nothing', async () => {
+    const { chosen } = searchableDropdown('city', ['Toronto, Ontario, Canada', 'Toronto, Ohio, United States'], 0, { wholeQuery: true });
+    const res = await fill([{ key: scan().find((f) => f.label === 'city')!.key, value: 'Toronto, ON, Canada' }], document, 800);
+    expect(res[0].ok).toBe(true);
+    expect(chosen.textContent).toBe('Toronto, Ontario, Canada');
+  });
+
+  it('keeps the full answer typed in a suggestion box that never shows a list', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<label for="free">free</label><input id="free" role="combobox" aria-autocomplete="list">');
+    const res = await fill([{ key: scan().find((f) => f.label === 'free')!.key, value: 'Ottawa, ON, Canada' }], document, 300);
+    expect(res[0].ok).toBe(true);
+    expect((document.getElementById('free') as HTMLInputElement).value).toBe('Ottawa, ON, Canada');
+  });
+
+  it('scores options by city, then region and country', () => {
+    expect(optionScore('Ottawa, Ontario, Canada', 'Ottawa, ON, Canada')).toBeGreaterThan(optionScore('Ottawa, Illinois, United States', 'Ottawa, ON, Canada'));
+    expect(optionScore('Ottawa South, Ontario, Canada', 'Ottawa, ON, Canada')).toBe(0);
+    expect(optionScore('Yes, I will need sponsorship', 'Yes')).toBeGreaterThan(0);
+    expect(optionScore('Canada', 'canada')).toBe(100);
+    expect(optionScore('No', 'Not sure')).toBe(0);
+  });
+});
+
+describe('labels', () => {
+  it('reads only the text that is shown', () => {
+    document.body.innerHTML = `<label>Resume/CV <span class="status">Analyzing resume...</span><input type="file" name="resume"></label>`;
+    const shown = (el: Element) => !el.classList.contains('status');
+    Element.prototype.checkVisibility = function (this: Element) {
+      return shown(this);
+    };
+    try {
+      expect(scan()[0].label).toBe('Resume/CV');
+    } finally {
+      delete (Element.prototype as Partial<Element>).checkVisibility;
+    }
   });
 });

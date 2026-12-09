@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScannedField } from '../../content/types';
+import type { DocumentMeta } from '../documents/documents';
 import { emptyKB } from '../learning/kb';
 import { emptyProfile, setValue } from '../profile/model';
 import type { Profile } from '../profile/types';
@@ -115,5 +116,33 @@ describe('autofill resolution', () => {
     expect(matchOption(opts("Bachelor's Degree", "Master's Degree"), 'Bachelor')?.label).toBe("Bachelor's Degree");
     expect(matchOption(opts('JavaScript'), 'Java')).toBeNull();
     expect(matchOption(opts('Yes', 'Yes, with conditions'), 'Yes')?.label).toBe('Yes');
+  });
+});
+
+describe('second choices and the resume', () => {
+  it('tries the second race answer when the form has none of the first', () => {
+    let p = profile();
+    p = setValue(p, 'selfId.race', ['Black or African American']);
+    p = setValue(p, 'selfId.raceAlt', ['Black']);
+    const race = field('Race', { kind: 'select', options: opts('White', 'Black', 'Asian') });
+    const [row] = run([race], {}, { useSelfIdentification: true }, p);
+    expect(row.display).toBe('Black');
+
+    const ethnicity = field('Ethnicity');
+    p = setValue(p, 'selfId.ethnicity', 'Caribbean');
+    p = setValue(p, 'selfId.ethnicityAlt', 'Black or African American');
+    const [text] = run([ethnicity], {}, { useSelfIdentification: true }, p);
+    expect(text.instruction).toMatchObject({ value: 'Caribbean', alternatives: ['Black or African American'] }); // a searchable list tries both
+  });
+
+  it('attaches the default resume without asking, unless asked to', () => {
+    const resume = field('Resume/CV ✱ Attach resume/CV', { kind: 'file', name: 'resume' });
+    const ctxDocs: DocumentMeta[] = [{ id: 'd1', name: 'resume.pdf', kind: 'resume', mime: 'application/pdf', size: 1, importedAt: '', modifiedAt: '', version: 1, tags: [], roles: [], isDefault: true }];
+    const runWithDocs = (settings: Partial<Settings>) => {
+      const ctx = { profile: profile(), settings: { ...DEFAULT_SETTINGS, ...settings }, job: { host: 'jobs.lever.co' }, kb: emptyKB(), docs: ctxDocs, answers: [] };
+      return resolveAll([resume], [recognize(resume, { kb: ctx.kb, host: ctx.job.host, custom: [] })], ctx)[0];
+    };
+    expect(runWithDocs({})).toMatchObject({ status: 'ready', selected: true, display: 'resume.pdf' });
+    expect(runWithDocs({ askBeforeResume: true })).toMatchObject({ status: 'confirm', selected: false });
   });
 });

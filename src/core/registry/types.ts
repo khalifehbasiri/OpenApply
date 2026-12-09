@@ -71,4 +71,6 @@ export interface FieldDef {
   derive?: (p: Profile, index: number) => Value;
   /** Counts toward profile completion. */
   core?: boolean;
+  /** A second-choice field, tried when this answer is not among a form's options (forms word race and ethnicity differently). */
+  fallback?: string;
 }

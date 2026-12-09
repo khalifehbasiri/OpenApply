@@ -50,6 +50,10 @@ Several open-ended questions produce one prompt with the job description, resume
 The training export contains mappings and labels only, never profile values or credentials.
 - Test: `learning/learning.test.ts` ("export contains no profile values")
 
+## 11. Searchable dropdowns and uploads
+Searchable dropdowns get an option picked from their list, not typed text: a place matches by city first, a search that finds nothing retries with the city alone, and a second choice is tried when the list has none of the first. A box that never shows a list keeps the typed answer. Upload labels ignore hidden status text, and the default resume attaches without asking unless that setting is on.
+- Test: `content/content.test.ts` ("searchable dropdowns", "labels"), `autofill/autofill.test.ts` ("second choices and the resume")
+
 ## Developer checklist (manual)
 
 The whole flow can be rehearsed without loading the extension: `npm run dev`, then open `/dev/sidepanel.html` (panel beside a fixture job form) and `/dev/dashboard.html`.

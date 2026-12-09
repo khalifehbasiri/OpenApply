@@ -363,8 +363,11 @@ export const FIELDS: FieldDef[] = [
   f('selfId', 'sexualOrientation', 'Sexual orientation', 'enum', { options: ['Heterosexual', 'Gay', 'Lesbian', 'Bisexual', 'Asexual', 'Queer', 'Prefer to self-describe', 'Decline to self-identify'], aliases: ['sexual orientation'] }),
   f('selfId', 'lgbtq', 'LGBTQ+', 'enum', { options: YES_NO_DECLINE, aliases: ['lgbtq', 'lgbtqia', 'member of the lgbtq'] }),
   f('selfId', 'hispanicLatino', 'Hispanic or Latino', 'enum', { options: YES_NO_DECLINE, aliases: ['hispanic or latino', 'hispanic latino', 'are you hispanic'] }),
-  f('selfId', 'race', 'Race', 'list', { aliases: ['race', 'racial background'], help: 'Several allowed. Use the wording you want forms to receive.' }),
-  f('selfId', 'ethnicity', 'Ethnicity', 'text', { aliases: ['ethnicity', 'ethnic background', 'race ethnicity'] }),
+  f('selfId', 'race', 'Race', 'list', { aliases: ['race', 'racial background'], help: 'Several allowed. Use the wording you want forms to receive.', fallback: 'selfId.raceAlt' }),
+  // Second choices have no aliases, so they are never matched to a form field on their own.
+  f('selfId', 'raceAlt', 'Race, second choice', 'list', { help: 'Tried when a form has none of your first choice.' }),
+  f('selfId', 'ethnicity', 'Ethnicity', 'text', { aliases: ['ethnicity', 'ethnic background', 'race ethnicity'], fallback: 'selfId.ethnicityAlt' }),
+  f('selfId', 'ethnicityAlt', 'Ethnicity, second choice', 'text', { help: 'Tried when a form has no option for your first choice.' }),
   f('selfId', 'veteran', 'Veteran status', 'enum', {
     options: ['I am not a protected veteran', 'I identify as one or more of the classifications of protected veteran', 'Decline to self-identify'],
     aliases: ['veteran status', 'protected veteran', 'veteran', 'military service', 'military status'],

@@ -18,12 +18,32 @@ function visible(el: Element) {
   return true;
 }
 
+const NOT_TEXT = 'input, select, textarea, script, style, option';
+
+/** Rendered text only: upload widgets keep status lines like "Analyzing resume..." hidden in their label. */
 function textOf(el: Element | null): string {
   if (!el) return '';
-  const copy = el.cloneNode(true) as Element;
-  copy.querySelectorAll('input, select, textarea, script, style, option').forEach((n) => n.remove());
-  return clean(copy.textContent);
+  // A label referenced by id may itself be hidden; then all of its text counts.
+  const onlyShown = typeof el.checkVisibility === 'function' && el.checkVisibility({ visibilityProperty: true });
+  let out = '';
+  const walk = (n: Node) => {
+    for (const c of n.childNodes) {
+      if (c.nodeType === Node.TEXT_NODE) out += c.textContent;
+      else if (c instanceof Element && !c.matches(NOT_TEXT) && (!onlyShown || c.checkVisibility({ visibilityProperty: true }))) {
+        walk(c);
+        out += ' ';
+      }
+    }
+  };
+  walk(el);
+  return clean(out);
 }
+
+/** A searchable dropdown (react-select and the like): typing filters a list, and only a picked option counts. */
+export const isCombobox = (el: Element): el is HTMLInputElement => el instanceof HTMLInputElement && el.getAttribute('role') === 'combobox' && /^(list|both)$/.test(el.getAttribute('aria-autocomplete') ?? '');
+
+/** The option shown as chosen beside a combobox's (empty) input. */
+const chosenOption = (el: HTMLInputElement) => clean(el.closest('[class*="control"]')?.querySelector('[class*="single-value"], [class*="singleValue"]')?.textContent);
 
 function labelFor(el: HTMLElement): string {
   const byIds = (ids: string | null) =>
@@ -114,7 +134,7 @@ export function scan(doc: Document = document): ScannedField[] {
       const options: ScannedOption[] = [...s.options].filter((o) => !o.disabled).map((o) => ({ value: o.value, label: clean(o.textContent) }));
       fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options, value: kind === 'multiselect' ? [...s.selectedOptions].map((o) => o.value) : s.value });
     } else {
-      fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options: [], value: kind === 'file' || kind === 'password' ? '' : kind === 'checkbox' ? ((el as HTMLInputElement).checked ? 'true' : '') : (el as HTMLInputElement).value });
+      fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options: [], value: kind === 'file' || kind === 'password' ? '' : kind === 'checkbox' ? ((el as HTMLInputElement).checked ? 'true' : '') : (el as HTMLInputElement).value || (isCombobox(el) ? chosenOption(el) : '') });
     }
   }
 

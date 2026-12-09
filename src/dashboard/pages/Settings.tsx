@@ -130,7 +130,7 @@ export function Settings() {
         {toggle('showLauncher', 'Show the OpenApply button on job postings', 'A small button on the edge of job postings and application forms that opens the side panel. It only reads the page to spot job postings and never sees your profile.')}
         {toggle('detectJobs', 'Detect job postings', 'Reads the posting on the page when you open the side panel, to show salary, eligibility and the job country.')}
         {toggle('preserveExistingValues', 'Keep values already on the page', 'Autofill skips fields that already have something in them.')}
-        {toggle('confirmResumeUpload', 'Ask before attaching a resume')}
+        {toggle('askBeforeResume', 'Ask before attaching your resume')}
         <div className="field">
           <label htmlFor="threshold">Pre-select matches above {Math.round(s.confidenceThreshold * 100)}% confidence</label>
           <input id="threshold" type="range" min={0.45} max={0.95} step={0.05} value={s.confidenceThreshold} onChange={(e) => update({ confidenceThreshold: Number(e.target.value) })} />

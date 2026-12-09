@@ -86,10 +86,12 @@ const sameDigits = (a: string, b: string) => {
 };
 
 /** Normalized profile value -> field ids holding it (for spotting "you put the wrong field here"). */
+const BACKUPS = new Set(FIELDS.map((f) => f.fallback));
+
 function valueIndex(profile: Profile) {
   const idx = new Map<string, string[]>();
   for (const f of FIELDS) {
-    if (['list', 'bullets', 'file', 'longtext'].includes(f.type)) continue;
+    if (['list', 'bullets', 'file', 'longtext'].includes(f.type) || BACKUPS.has(f.id)) continue;
     const v: Value = valueOf(profile, f.id, 0);
     if (v == null || v === '' || Array.isArray(v)) continue;
     const k = comparable(String(v));
