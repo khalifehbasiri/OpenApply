@@ -1,7 +1,7 @@
 import { STATUSES, findApplication, upsertApplication } from '../core/applications';
 import { eligibility, salaryLabel, signals, type EligibilityStatus } from '../core/job/insights';
 import { COUNTRIES, countryName } from '../core/registry/countries';
-import { useToast } from '../ui/components';
+import { SearchSelect, useToast } from '../ui/components';
 import { usePanel } from './context';
 import { openEditor } from './windows';
 
@@ -64,14 +64,14 @@ export function JobCard() {
         {sig.citizenshipRequired && <span className="badge warning">Citizens only</span>}
       </div>
       {(job.countries.length !== 1 || jobCountry !== job.countries[0]) && (
-        <select className="input" style={{ height: 30 }} aria-label="Job country, used for work authorization answers" value={jobCountry} onChange={(e) => setJobCountry(e.target.value)}>
-          <option value="">Job country not clear: ask me</option>
-          {COUNTRIES.map((c) => (
-            <option key={c.code} value={c.code}>
-              Job in {c.name}
-            </option>
-          ))}
-        </select>
+        <SearchSelect
+          className="compact"
+          aria-label="Job country, used for work authorization answers"
+          placeholder="Job country not clear: search for it"
+          options={COUNTRIES.map((c): [string, string] => [c.code, c.name])}
+          value={jobCountry}
+          onChange={(v) => setJobCountry(v ?? '')}
+        />
       )}
       <div className="row between job-track">
         {app ? (
