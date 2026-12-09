@@ -79,7 +79,7 @@ export function reveal(key: string, doc: Document = document) {
   if (!el) return false;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const prev = el.style.outline;
-  el.style.outline = '3px solid #b03a22';
+  el.style.outline = '3px solid #2d5a3d';
   setTimeout(() => (el.style.outline = prev), 1600);
   return true;
 }
