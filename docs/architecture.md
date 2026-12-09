@@ -1,0 +1,119 @@
+# Architecture
+
+OpenApply is a Chrome (Manifest V3) extension. Everything runs on the user's machine. There is no server, no account, no telemetry and no AI model inside the extension.
+
+## Non-negotiable constraints
+
+- No centralized backend. No mandatory accounts. No telemetry.
+- No local or cloud AI models. Open-ended answers go through a *bring-your-own-AI* Prompt Builder: OpenApply builds the prompt, the user pastes it into the AI of their choice, then pastes the answer back.
+- Encrypted local storage for every personal value.
+- Deterministic autofill, reviewed by the user.
+- Human-in-the-loop learning: nothing is learned or changed in the profile without the user approving it.
+- The user always presses Submit. OpenApply never submits a form, accepts terms, or creates an account.
+
+## Interfaces
+
+| Interface | Where | Purpose |
+| --- | --- | --- |
+| Side panel (`sidepanel.html`) | Next to the job page | Job detection, salary, eligibility, autofill review, unknown-field resolution, Training Mode, Prompt Builder, Answer Importer, "learn from my edits" |
+| Dashboard (`dashboard.html`) | Its own tab (extension page) | Profile, documents, skills, Experience Bank, saved answers, learned mappings, applications, proposals, settings, backup |
+| Background worker | Service worker | Opens the panel on toolbar click, runs the auto-lock alarm |
+| Content script (`content.js`) | Injected on demand into the job page | Scans form fields, reads job-posting metadata, writes approved values |
+
+The side panel and the dashboard import the same `src/core` modules and read the same encrypted records. There is one profile database.
+
+## Module map
+
+```
+src/
+  core/
+    registry/     Canonical Field Registry: every profile field, its aliases, type, validation and privacy policy
+    vault/        WebCrypto encryption, passphrase, session key, auto-lock, typed record store
+    profile/      Profile types, empty profile, path get/set, derived values, validation, completion
+    recognition/  Field Recognition Engine: scanned field -> canonical field + confidence
+    autofill/     Value resolution and formatting: canonical field -> value for one specific form control
+    learning/     Personal Knowledge Base, edit classification, sanitized training export
+    sync/         Profile update proposals, resume parsing, apply/revert history
+    prompt/       Privacy-aware context selection, prompt builder, answer importer
+    job/          Job-posting extraction and eligibility assessment
+  content/        Page-side scanner, filler, job extractor (bundled as one IIFE)
+  ui/             Shared design system (CSS tokens + React components)
+  dashboard/      Dashboard app
+  sidepanel/      Side panel app
+  background/     Service worker
+```
+
+## The Canonical Field Registry
+
+`src/core/registry` is the centre of the system. Each field is defined once, with:
+
+- id (also its profile path, e.g. `personal.legalFirstName`, `education.school`)
+- label, help text, section, data type, enum options
+- recognition aliases and HTML `autocomplete` tokens
+- validation (derived from the data type)
+- sensitivity class, which supplies the default policy: autofill allowed, confirmation required, included in prompts, allowed in profile sync
+- per-field overrides of that policy, derived-value functions, context dependence
+
+Consumers:
+
+```
+                    Canonical Field Registry
+   ┌──────────┬───────────┬──────────┬──────────┬───────────┬───────────┐
+Dashboard  Validation  Recognition  Autofill  Training   Prompt      Sync /
+forms                               resolver  Mode       privacy     export
+                                                         filter      sanitizer
+```
+
+Adding a field to the registry makes it appear in the dashboard, become recognizable on forms, selectable in Training Mode, and governed by the right privacy policy, with no other code change.
+
+## Autofill data flow
+
+1. The side panel injects `content.js` into every frame of the active tab (`chrome.scripting`, on demand).
+2. The page-side scanner returns field *descriptors*: label text, name/id, type, autocomplete, options, required flag, current value. It does not receive any profile data.
+3. The side panel (a trusted extension page with the unlocked vault) runs recognition against the registry plus the user's Personal Knowledge Base.
+4. The autofill resolver produces a fill plan with only the values for fields the user approved. Sensitive fields need explicit opt-in. Password fields are never touched.
+5. The page-side filler writes those values, firing the events frameworks such as React listen for.
+6. The user reviews the page and submits it themselves.
+
+This keeps the profile out of the web page: a site only ever receives the values written into its own fields.
+
+## Learning flow
+
+After a fill, the user can edit the page and press **Learn from my edits**. The panel rescans and classifies each changed field:
+
+| Observation | Classified as | Result |
+| --- | --- | --- |
+| New value equals another profile field's value | Recognition correction | Proposed mapping change |
+| Field was unrecognized and the user mapped it | Missing mapping | Personal KB mapping (+ sanitized training example) |
+| Same value after normalization, different format | Formatting requirement | Site format rule; profile unchanged |
+| Context-dependent field (salary, sponsorship, motivation) | Application-specific answer | Saved with the application, not the global profile |
+| Profile value was empty | Missing profile value | Profile update proposal |
+| Profile value differs | Updated profile value | Profile update proposal (side-by-side review) |
+| Open-ended textarea question | Open-ended | Routed to the Prompt Builder; approved answer saved with scope |
+
+## Storage separation
+
+| Store | Contents | Encrypted | Location |
+| --- | --- | --- | --- |
+| Global Knowledge Base | Field ids, aliases, rules, question classes. **No personal values.** | No (ships with the code) | `src/core/registry` |
+| Secure Profile Vault | Profile, Experience Bank, sensitive optional data | Yes | `chrome.storage.local` `rec.profile` |
+| Documents | Files and extracted text | Yes, one record per document | `rec.doc.<id>` |
+| Personal Knowledge Base | User mappings, format rules, learned aliases | Yes | `rec.kb` |
+| Profile update history | Proposals, previous values, provenance | Yes | `rec.proposals` |
+| Application data | Saved jobs, applications, scoped answers | Yes | `rec.applications`, `rec.answers` |
+| Settings | Theme, thresholds, auto-lock minutes | No (nothing personal) | `settings` |
+| Session key | Raw AES key while unlocked | In memory only | `chrome.storage.session` |
+
+Global knowledge is never written at runtime. The Training Mode export produces sanitized candidate aliases for a developer to review and add to the registry by pull request.
+
+## Decisions
+
+**React, plain CSS tokens, no Tailwind or shadcn/ui.** The dashboard is form-heavy and largely generated from the registry, so it needs a small set of components (field, record card, tag editor, dialog, toast). A ~400-line token-based stylesheet gives light/dark themes and a shared look across both pages with no build plugin and no copied component code to maintain. Revisit if the component count grows past what one stylesheet can hold.
+
+**On-demand injection instead of a persistent content script.** Nothing runs on a page until the side panel asks. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
+
+**Key in `chrome.storage.session`.** MV3 service workers are short-lived, so the derived AES key is kept in session storage (memory only, cleared on browser exit, not readable by content scripts) so the dashboard and panel stay unlocked together until auto-lock. See the threat model.
+
+**No custom password manager.** Passwords stay with the browser's password manager. OpenApply fills the registration email and other non-password fields only. A website-bound credential vault is deferred until a separate security review.
+
+**Native platform features first.** `<dialog>` for confirmations, `<datalist>` for searchable dropdowns, `Intl.DisplayNames` for country names, `Intl.supportedValuesOf` for currencies and time zones, WebCrypto for encryption. `pdfjs-dist` is the one runtime dependency beyond React, for local PDF text extraction.

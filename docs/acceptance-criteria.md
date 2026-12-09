@@ -1,0 +1,55 @@
+# Acceptance criteria
+
+Each scenario lists what must hold and where it is checked. "Test" points at an automated test in `src`; "Manual" is a step in the developer checklist at the bottom.
+
+## 1. Profile management
+Adding several education and work records, skills, links and preferences in the dashboard persists them encrypted across reloads.
+- Test: `vault/vault.test.ts` (encrypted round trip, nothing in plain text in storage)
+- Manual: add records, reload the dashboard, unlock, confirm values.
+
+## 2. Resume update
+Importing a resume with new skills and links proposes additions and never deletes existing data.
+- Test: `sync/sync.test.ts` ("never proposes deletions", "proposes new skills only")
+
+## 3. Unknown field learning
+An unfamiliar label ("Forename") can be mapped to a canonical field, and the mapping works on the next compatible form.
+- Test: `recognition/recognition.test.ts` ("uses personal mappings on later forms")
+
+## 4. Sensitive field detection
+Voluntary demographic questions are recognized as sensitive but not filled without the opt-in and confirmation.
+- Test: `autofill/autofill.test.ts` ("sensitive fields need opt-in")
+
+## 5. Country-specific sponsorship
+Different answers for Canada and the United States resolve by the jurisdiction in the question or job posting; ambiguity asks the user.
+- Test: `autofill/autofill.test.ts` ("work authorization by country", "ambiguous jurisdiction is not filled")
+
+## 6. Skills multiselect
+With dozens of skills, a multiselect gets exact matches and approved aliases, no duplicates, no substitutions (Java ≠ JavaScript).
+- Test: `autofill/autofill.test.ts` ("skills multiselect"); `sync/sync.test.ts` (skill extraction boundaries)
+- Known gap: custom JavaScript comboboxes (roadmap 17).
+
+## 7. Profile correction
+An edit is classified as formatting, profile change, application-specific answer or mapping correction.
+- Test: `learning/learning.test.ts` ("classifies edits")
+
+## 8. Registration form
+Account creation forms get the registration email and name; password fields are never filled.
+- Test: `content/content.test.ts` ("never fills passwords"); `recognition/recognition.test.ts`
+
+## 9. Prompt generation
+Several open-ended questions produce one prompt with the job description, resume text, relevant Experience Bank records, approved context and the questions; sensitive data is absent.
+- Test: `prompt/prompt.test.ts`
+
+## 10. Production knowledge export
+The training export contains mappings and labels only, never profile values or credentials.
+- Test: `learning/learning.test.ts` ("export contains no profile values")
+
+## Developer checklist (manual)
+
+1. `npm install && npm run build`, load `dist/` as an unpacked extension.
+2. Create a vault, fill the profile, reload, unlock.
+3. Open a Greenhouse or Lever posting, open the side panel, scan, review, fill.
+4. Change a value on the page, press **Learn from my edits**, review the proposals in the dashboard.
+5. Map an unknown field in Training Mode, reload the page, scan again: it is recognized.
+6. Build a prompt for an open-ended question, paste an answer back, fill it.
+7. Lock the vault: both the panel and dashboard lock.
