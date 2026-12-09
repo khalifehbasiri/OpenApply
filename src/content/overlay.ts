@@ -1,6 +1,6 @@
-// Shows the OpenApply editor centered over the page, like a modal. The editor is an extension
-// page in a cross-origin iframe, so the page can neither read nor script it. The host lives in a
-// closed shadow root only to keep page CSS from restyling it.
+// Shows OpenApply in the page: the panel docked on the right, and the editor centered like a
+// modal. Both are extension pages in cross-origin iframes, so the page can neither read nor script
+// them. Each host lives in a closed shadow root only to keep page CSS from restyling it.
 
 let current: (() => void) | null = null;
 
@@ -50,6 +50,54 @@ export function openEditor(url: string, timeoutMs = 6000): Promise<boolean> {
     addEventListener('message', onMessage);
     addEventListener('keydown', onKey, true);
     current = close;
+    document.documentElement.append(host);
+  });
+}
+
+const PANEL_CSS = `
+:host { all: initial; position: fixed; top: 0; right: 0; bottom: 0; z-index: 2147483647; }
+iframe { display: block; width: min(400px, 100vw); height: 100%; border: 0; border-left: 1px solid rgba(0, 0, 0, 0.1); box-shadow: -10px 0 36px rgba(0, 0, 0, 0.16);
+  background: transparent; color-scheme: normal; opacity: 0; transform: translateX(24px); pointer-events: none; transition: opacity 0.15s, transform 0.15s; }
+iframe.ready { opacity: 1; transform: none; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { iframe { transition: none; } }`;
+
+let closePanel: (() => void) | null = null;
+
+/** Docks the panel on the right of the page, or closes it if it is open. Resolves false if it never loads. */
+export function togglePanel(url: string, timeoutMs = 6000): Promise<boolean> {
+  if (closePanel) {
+    closePanel();
+    return Promise.resolve(true);
+  }
+  const host = document.createElement('openapply-panel');
+  const root = host.attachShadow({ mode: 'closed' });
+  const style = document.createElement('style');
+  style.textContent = PANEL_CSS;
+  const frame = document.createElement('iframe');
+  frame.title = 'OpenApply';
+  frame.src = url;
+  root.append(style, frame);
+
+  return new Promise((resolve) => {
+    const close = () => {
+      removeEventListener('message', onMessage);
+      host.remove();
+      clearTimeout(timer);
+      closePanel = null;
+      resolve(false);
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.contentWindow) return;
+      if (e.data?.openapply === 'ready') {
+        clearTimeout(timer);
+        frame.classList.add('ready');
+        resolve(true);
+      }
+      if (e.data?.openapply === 'close') close();
+    };
+    const timer = setTimeout(close, timeoutMs);
+    addEventListener('message', onMessage);
+    closePanel = close;
     document.documentElement.append(host);
   });
 }

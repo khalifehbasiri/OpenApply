@@ -10,6 +10,7 @@ import { getSection } from '../core/registry/fields';
 import type { Proposal } from '../core/sync/proposals';
 import { lock } from '../core/vault/vault';
 import { AppProviders, Brand } from '../ui/components';
+import { frameAllowed, isFramed, toOverlay } from '../ui/editor-link';
 import { useAppChrome, useRecord, useSettings, useVaultStatus } from '../ui/hooks';
 import { LockScreen } from '../ui/LockScreen';
 import { pickDocument } from '../core/documents/documents';
@@ -37,13 +38,22 @@ function Row({ title, sub, onClick, warn }: { title: string; sub: string; onClic
   );
 }
 
+const allowed = frameAllowed(); // checked once per document: the token is single-use
+const closeFrame = () => toOverlay('close');
+
 function useActiveTab() {
   const [tab, setTab] = useState<chrome.tabs.Tab>();
   useEffect(() => {
-    const refresh = async () => setTab(await activeTab());
-    const onUpdated = (_id: number, info: { status?: string; url?: string }, t: chrome.tabs.Tab) => t.active && (info.status === 'complete' || info.url) && refresh();
+    let own: number | undefined;
+    const refresh = async () => {
+      const t = await activeTab();
+      own = t?.id;
+      setTab(t);
+    };
+    // Docked in a page, the panel follows only its own tab.
+    const onUpdated = (id: number, info: { status?: string; url?: string }, t: chrome.tabs.Tab) => (isFramed() ? id === own : t.active) && (info.status === 'complete' || info.url) && refresh();
     refresh();
-    chrome.tabs.onActivated.addListener(refresh);
+    if (!isFramed()) chrome.tabs.onActivated.addListener(refresh);
     chrome.tabs.onUpdated.addListener(onUpdated);
     return () => {
       chrome.tabs.onActivated.removeListener(refresh);
@@ -101,6 +111,11 @@ function Panel() {
   const pending = proposals.data.filter((x) => x.status === 'pending').length;
   const toCheck = reviewCount(profile.data);
   const flaggedSection = Object.keys(profile.data.lists).find((s) => reviewCount(profile.data, [s]) > 0);
+  const filled = completion(profile.data);
+  const next = filled.missing[0];
+  const missingText = next ? `Missing: ${filled.missing.slice(0, 3).map((m) => m.label).join(', ')}${filled.missing.length > 3 ? ` and ${filled.missing.length - 3} more` : ''}` : 'Profile complete';
+  // Fields to check come first, then the first missing item, focused.
+  const profileLink = flaggedSection ? (getSection(flaggedSection)?.page ?? flaggedSection) : next ? `${next.page}${next.field ? `?focus=${next.field}` : ''}` : 'personal';
 
   const data: PanelData = { tab, host, job, jobContext, jobCountry, setJobCountry, settings, profile, kb, docs: docs.data, answers, applications, proposals, questions, setQuestions };
 
@@ -119,6 +134,11 @@ function Panel() {
           <button className="btn ghost sm" onClick={() => lock()} aria-label="Lock vault">
             Lock
           </button>
+          {isFramed() && (
+            <button className="btn ghost sm icon" onClick={closeFrame} aria-label="Close OpenApply" title="Close">
+              ×
+            </button>
+          )}
         </header>
         <main className="panel-body">
           {view !== 'home' && (
@@ -138,9 +158,9 @@ function Panel() {
             <nav className="card list-card" aria-label="Your information">
               <Row
                 title="Your autofill information"
-                sub={toCheck ? `${toCheck} imported field${toCheck > 1 ? 's' : ''} to check` : `Profile ${completion(profile.data).percent}% complete`}
+                sub={toCheck ? `${toCheck} imported field${toCheck > 1 ? 's' : ''} to check` : `${filled.percent}% complete. ${missingText}`}
                 warn={toCheck > 0}
-                onClick={() => openEditor(`#/${flaggedSection ? (getSection(flaggedSection)?.page ?? flaggedSection) : 'personal'}`)}
+                onClick={() => openEditor(`#/${profileLink}`)}
               />
               <Row title="Resume" sub={resume?.name ?? 'No resume yet: add one'} onClick={() => openEditor('#/documents')} />
               <Row title="Cover letter" sub={cover?.name ?? 'None'} onClick={() => openEditor('#/documents')} />
@@ -160,6 +180,22 @@ export function App() {
   const status = useVaultStatus();
   const { settings } = useSettings();
   useAppChrome(settings.theme);
-  if (status.loading) return null;
+  const [ok, setOk] = useState<boolean>();
+  useEffect(() => {
+    allowed.then(setOk);
+  }, []);
+  useEffect(() => {
+    if (ok && !status.loading && isFramed()) toOverlay('ready');
+  }, [ok, status.loading]);
+  if (status.loading || !ok) return null;
+  if (!status.unlocked && isFramed())
+    return (
+      <AppProviders>
+        <button className="btn ghost sm icon frame-close" onClick={closeFrame} aria-label="Close OpenApply" title="Close">
+          ×
+        </button>
+        <LockScreen exists={status.exists} allowCreate={false} onOpenDashboard={() => openDashboard()} />
+      </AppProviders>
+    );
   return <AppProviders>{status.unlocked ? <Panel /> : <LockScreen exists={status.exists} allowCreate={false} onOpenDashboard={() => openDashboard()} />}</AppProviders>;
 }

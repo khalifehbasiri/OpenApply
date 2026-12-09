@@ -13,7 +13,7 @@
 
 | Component | Trust | Can see |
 | --- | --- | --- |
-| Dashboard, editor window, side panel (extension pages) | Trusted | Decrypted data while unlocked |
+| Dashboard, editor, panel (extension pages, including when framed in a page) | Trusted | Decrypted data while unlocked |
 | Background worker | Trusted | No decrypted data; only clears the session key |
 | Content script (isolated world in the job page) | Semi-trusted: it runs next to hostile code | Form structure; values in the approved fill plan |
 | Web page scripts | Untrusted | Whatever is written into the page's own fields |
@@ -34,7 +34,7 @@
 | T9 | Forgotten passphrase | No recovery by design (no server). Users are warned at setup; encrypted backups can be restored with the same passphrase. |
 | T10 | Supply chain | Two runtime dependencies (React, pdfjs-dist), locked in `package-lock.json`. No remote code; extension CSP blocks it. |
 | T11 | XSS in extension pages from imported data | React escapes all rendered text; no `dangerouslySetInnerHTML`. Job descriptions are converted to plain text before display. |
-| T12 | A site detecting the extension, or framing the editor to trick clicks (clickjacking) | Only `editor.html` and its assets are web-accessible, behind `use_dynamic_url` (a per-session random URL). A framed editor renders only with a one-time token issued by the side panel through `chrome.storage.session`; anything else gets a one-line refusal. The editor is a cross-origin iframe, so the page cannot read it. Tested in `ui/editor-link.test.ts`. |
+| T12 | A site detecting the extension, or framing the panel or editor to trick clicks (clickjacking) | Only `editor.html`, `sidepanel.html` and their assets are web-accessible, behind `use_dynamic_url` (a per-session random URL). A framed page renders only with a one-time token issued by the extension through `chrome.storage.session`, which pages and content scripts cannot read; anything else renders nothing. Both are cross-origin iframes, so the page cannot read them. A page can still restyle or cover the frame the user opened on it; Chrome's side panel (toolbar right-click menu) avoids the page entirely. Tested in `ui/editor-link.test.ts`. |
 
 ## Known gaps
 

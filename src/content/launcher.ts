@@ -1,7 +1,7 @@
 // The floating OpenApply button. Registered on every http(s) page while the "Show the OpenApply
 // button" setting is on; it only reads the page to decide whether it is a job posting or an
-// application form, and never sees profile data. Clicking it asks the service worker to open
-// the side panel (allowed because the click is a user gesture).
+// application form, and never sees profile data. Clicking it asks the service worker to dock the
+// panel in the page, or close it if open.
 import { looksLikeJobPage } from './detect';
 
 const CSS = `
@@ -37,7 +37,7 @@ const showHint = () => {
 tab.addEventListener('click', (e) => {
   if (!e.isTrusted) return; // a page script cannot press it for the user
   if (!alive()) return host.remove();
-  chrome.runtime.sendMessage({ type: 'openapply:openPanel' }).then((r?: { ok: boolean }) => !r?.ok && showHint(), showHint);
+  chrome.runtime.sendMessage({ type: 'openapply:togglePanel' }).then((r?: { ok: boolean }) => !r?.ok && showHint(), showHint);
 });
 hide.addEventListener('click', () => {
   dismissed = true;

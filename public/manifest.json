@@ -29,6 +29,7 @@
     {
       "resources": [
         "editor.html",
+        "sidepanel.html",
         "assets/*"
       ],
       "matches": [

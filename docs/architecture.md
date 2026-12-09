@@ -15,11 +15,11 @@ OpenApply is a Chrome (Manifest V3) extension. Everything runs on the user's mac
 
 | Interface | Where | Purpose |
 | --- | --- | --- |
-| Side panel (`sidepanel.html`) | Next to the job page, kept narrow | Job card (salary, eligibility, sponsorship signals, tracking), one-click **Autofill**, a result summary, and rows that open the editor. Two sub-views: **Review fields** (every field with its mapping and confidence, unknown-field resolution, Training Mode, "learn from my edits") and **Answer questions** (Prompt Builder, Answer Importer) |
+| Panel (`sidepanel.html`) | Docked on the right of the job page in a token-guarded iframe; Chrome's side panel where pages cannot be drawn on | Job card (salary, eligibility, sponsorship signals, tracking), one-click **Autofill**, a result summary, and rows that open the editor. Two sub-views: **Review fields** (every field with its mapping and confidence, unknown-field resolution, Training Mode, "learn from my edits") and **Answer questions** (Prompt Builder, Answer Importer) |
 | Profile editor (`editor.html`) | A modal over the job page, opened from the panel (a popup window where pages cannot be drawn on) | "Your autofill information": profile sections, documents and profile updates with one save bar |
 | Dashboard (`dashboard.html`) | Its own tab (extension page) | Overview, profile, documents, skills, Experience Bank, saved answers, learned mappings, applications, profile updates, settings, backup |
-| Floating button (`launcher.js`) | Right edge of job postings and application forms | Appears by itself when a page looks like a job posting; a click opens the side panel. Registered only while its setting is on |
-| Background worker | Service worker | Opens the panel on toolbar or floating-button click, registers the floating button, runs the auto-lock alarm |
+| Floating button (`launcher.js`) | Right edge of job postings and application forms | Appears by itself when a page looks like a job posting; a click docks the panel in the page or closes it. Registered only while its setting is on |
+| Background worker | Service worker | Docks the panel in the page on toolbar or floating-button click (Chrome's side panel as fallback), issues its one-time frame token, registers the floating button, runs the auto-lock alarm |
 | Content script (`content.js`) | Injected on demand into the job page | Scans form fields, reads job-posting metadata, writes approved values |
 
 The side panel and the dashboard import the same `src/core` modules and read the same encrypted records. There is one profile database.
