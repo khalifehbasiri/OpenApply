@@ -166,12 +166,15 @@ function row(field: ScannedField, match: Match, status: RowStatus, extra: Partia
 /** Turn a stored value into an instruction this specific control accepts. */
 function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Value, ctx: ResolveContext, skills?: Rec[]): { instruction?: FillInstruction; display?: string; note?: string; confirm?: boolean } {
   const key = field.key;
+  const second = def?.fallback ? valueOf(ctx.profile, def.fallback) : undefined;
   const choice = ['select', 'radio', 'multiselect', 'checkboxGroup'].includes(field.kind);
   const multiple = field.kind === 'multiselect' || field.kind === 'checkboxGroup';
 
   if (choice) {
     if (multiple) {
-      const opts = skills ? matchSkills(field.options, skills) : (Array.isArray(value) ? value : [value]).map((v) => matchOption(field.options, String(v))).filter((o): o is ScannedOption => !!o);
+      const pick = (v: Value) => (Array.isArray(v) ? v : [v]).map((x) => matchOption(field.options, String(x))).filter((o): o is ScannedOption => !!o);
+      let opts = skills ? matchSkills(field.options, skills) : pick(value);
+      if (!opts.length && second) opts = pick(second);
       return opts.length ? { instruction: { key, value: opts.map((o) => o.value) }, display: opts.map((o) => o.label).join(', ') } : { note: 'None of your values match the options' };
     }
     let opt: ScannedOption | null = null;
@@ -181,7 +184,11 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
       const pc = ctx.profile.data.contact?.phoneCountry as string | undefined;
       const withCode = realOptions(field.options).filter((o) => hasPhrase(normalize(o.label), normalize(String(value))) || o.value === value);
       opt = (pc && withCode.find((o) => toCountryCode(o.label.replace(/\(.*\)|\+\d+/g, '')) === pc)) || (withCode.length === 1 ? withCode[0] : null);
-    } else opt = matchOption(field.options, asText(def ?? ({ type: 'text' } as FieldDef), value));
+    } else {
+      // Each saved answer in turn (a race list tries every entry), then the second choice.
+      const answers = [value, second].filter((v): v is Value => !isEmpty(v)).flatMap((v) => (Array.isArray(v) ? v.map(String) : [asText(def ?? ({ type: 'text' } as FieldDef), v)]));
+      opt = answers.map((a) => matchOption(field.options, a)).find(Boolean) ?? null;
+    }
     return opt ? { instruction: { key, value: opt.value }, display: opt.label } : { note: `No option matches "${asText(def ?? ({ type: 'text' } as FieldDef), value)}"` };
   }
 
@@ -209,7 +216,8 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
     if (rule) note = 'Formatted the way you corrected it on this site';
   }
   if (field.kind === 'number' && !Number.isFinite(Number(text))) return { note: 'Field expects a number' };
-  return { instruction: { key, value: text }, display: text, note, confirm };
+  const alternatives = second && !isEmpty(second) ? (Array.isArray(second) ? second.map(String) : [asText(def!, second)]) : undefined;
+  return { instruction: { key, value: text, ...(alternatives && { alternatives }) }, display: text, note, confirm };
 }
 
 export function resolveField(field: ScannedField, match: Match, ctx: ResolveContext, occurrence: number, pageHasPassword: boolean): FillRow {

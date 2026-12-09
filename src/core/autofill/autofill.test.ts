@@ -117,3 +117,20 @@ describe('autofill resolution', () => {
     expect(matchOption(opts('Yes', 'Yes, with conditions'), 'Yes')?.label).toBe('Yes');
   });
 });
+
+describe('second choices', () => {
+  it('tries the second race answer when the form has none of the first', () => {
+    let p = profile();
+    p = setValue(p, 'selfId.race', ['Black or African American']);
+    p = setValue(p, 'selfId.raceAlt', ['Black']);
+    const race = field('Race', { kind: 'select', options: opts('White', 'Black', 'Asian') });
+    const [row] = run([race], {}, { useSelfIdentification: true }, p);
+    expect(row.display).toBe('Black');
+
+    const ethnicity = field('Ethnicity');
+    p = setValue(p, 'selfId.ethnicity', 'Caribbean');
+    p = setValue(p, 'selfId.ethnicityAlt', 'Black or African American');
+    const [text] = run([ethnicity], {}, { useSelfIdentification: true }, p);
+    expect(text.instruction).toMatchObject({ value: 'Caribbean', alternatives: ['Black or African American'] }); // a searchable list tries both
+  });
+});
