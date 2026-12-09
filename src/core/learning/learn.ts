@@ -4,7 +4,8 @@ import { now, valueOf } from '../profile/model';
 import type { Profile, Value } from '../profile/types';
 import { profileStrings, redact } from '../privacy';
 import { normalize } from '../recognition/text';
-import { FIELDS, getField, policyOf } from '../registry/fields';
+import { toCountryCode } from '../registry/countries';
+import { FIELDS, getField, policyOf, type FieldDef } from '../registry/fields';
 import { signatureOf, type KB, type Target, type TrainingExample } from './kb';
 
 /** Remember what a field means. "site" applies on this host only; "everywhere" also teaches its label. */
@@ -79,6 +80,26 @@ export function displayValue(f: ScannedField): string {
   return values.join(', ').trim();
 }
 
+/** A field's value as the page shows it, turned back into what the profile stores ("No" -> NO, "Canada" -> CA). Undefined when it does not fit. */
+export function fromDisplay(def: FieldDef, text: string): Value | undefined {
+  const yes = /^(yes|y|true)\b/i.test(text.trim());
+  const no = /^(no|n|false)\b/i.test(text.trim());
+  switch (def.type) {
+    case 'tristate':
+      return yes ? 'YES' : no ? 'NO' : undefined;
+    case 'boolean':
+      return yes ? true : no ? false : undefined;
+    case 'country':
+      return toCountryCode(text);
+    case 'number': {
+      const n = Number(text.replace(/[^\d.]/g, ''));
+      return /\d/.test(text) && Number.isFinite(n) ? n : undefined;
+    }
+    default:
+      return text;
+  }
+}
+
 const comparable = (s: string) => normalize(s);
 const sameDigits = (a: string, b: string) => {
   const [x, y] = [a.replace(/\D/g, ''), b.replace(/\D/g, '')];
@@ -91,7 +112,8 @@ const BACKUPS = new Set(FIELDS.map((f) => f.fallback));
 function valueIndex(profile: Profile) {
   const idx = new Map<string, string[]>();
   for (const f of FIELDS) {
-    if (['list', 'bullets', 'file', 'longtext'].includes(f.type) || BACKUPS.has(f.id)) continue;
+    // Yes/no answers are shared by dozens of fields: they say nothing about which one a field is.
+    if (['list', 'bullets', 'file', 'longtext', 'tristate', 'boolean'].includes(f.type) || BACKUPS.has(f.id)) continue;
     const v: Value = valueOf(profile, f.id, 0);
     if (v == null || v === '' || Array.isArray(v)) continue;
     const k = comparable(String(v));
@@ -102,6 +124,7 @@ function valueIndex(profile: Profile) {
 
 /**
  * Compare what we filled with what the user left on the page and decide what each edit means.
+ * Fields the user filled themselves count too, typed or picked from a list.
  * Nothing is applied here: the panel shows these as suggestions to accept or dismiss.
  */
 export function classifyEdits(rows: FillRow[], after: ScannedField[], filled: Map<string, string>, profile: Profile): EditSuggestion[] {
@@ -113,6 +136,7 @@ export function classifyEdits(rows: FillRow[], after: ScannedField[], filled: Ma
     const value = displayValue(now);
     const wrote = filled.get(r.field.key);
     if (!value || value === wrote || value === displayValue(r.field)) continue;
+    if (wrote === undefined && r.display && comparable(r.display) === comparable(value)) continue; // what the profile already says
     const base = { key: r.field.key, field: now, after: value };
     const target = r.match.target && r.match.target !== 'ignore' ? r.match.target : undefined;
     const def = target ? getField(target) : undefined;
@@ -132,7 +156,7 @@ export function classifyEdits(rows: FillRow[], after: ScannedField[], filled: Ma
       out.push({ ...base, kind: 'mappingCorrection', fieldId: target, suggestedTarget: elsewhere[0], before: wrote, explanation: `Looks like your ${getField(elsewhere[0])!.label.toLowerCase()}, not ${def?.label.toLowerCase() ?? target}. Fix the mapping?` });
       continue;
     }
-    if (!def || def.contextual || !policyOf(def).sync || r.match.openEnded) {
+    if (!def || def.contextual || !policyOf(def).sync || r.match.openEnded || fromDisplay(def, value) === undefined) {
       out.push({ ...base, kind: r.match.openEnded ? 'openEnded' : 'applicationAnswer', fieldId: target, before: wrote, explanation: 'Specific to this application. Save it with the application, not your profile?' });
       continue;
     }

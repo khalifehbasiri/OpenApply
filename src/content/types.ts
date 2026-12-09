@@ -49,6 +49,8 @@ export interface FillResult {
   key: string;
   ok: boolean;
   reason?: string;
+  /** What the field shows now, when that differs from what was asked (the option a searchable list picked). */
+  value?: string;
 }
 
 export interface JobPosting {
