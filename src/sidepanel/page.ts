@@ -1,0 +1,48 @@
+// Bridge to the active tab. The content script is injected only when the user acts here.
+import type { FillInstruction, FillResult, JobPosting, ScannedField } from '../content/types';
+
+type Api = { scan: () => ScannedField[]; fill: (i: FillInstruction[]) => FillResult[]; reveal: (k: string) => boolean; job: () => JobPosting };
+type Win = { __openapply?: Api };
+
+export class PageError extends Error {}
+
+export async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
+}
+
+async function inject(tabId: number) {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['content.js'] });
+  } catch {
+    throw new PageError('OpenApply cannot run on this page (browser pages and the extension store are off limits).');
+  }
+}
+
+export async function scanTab(tabId: number): Promise<ScannedField[]> {
+  await inject(tabId);
+  const results = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: () => (globalThis as Win).__openapply?.scan() ?? [] });
+  return results.flatMap((r) => ((r.result as ScannedField[] | undefined) ?? []).map((f) => ({ ...f, frameId: r.frameId })));
+}
+
+export async function jobFromTab(tabId: number): Promise<JobPosting | null> {
+  await inject(tabId);
+  const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: () => (globalThis as Win).__openapply?.job() ?? null });
+  return (r?.result as JobPosting | null) ?? null;
+}
+
+/** Write approved values, frame by frame. Returns one result per instruction. */
+export async function fillTab(tabId: number, items: { frameId: number; instruction: FillInstruction }[]): Promise<FillResult[]> {
+  const byFrame = new Map<number, FillInstruction[]>();
+  for (const { frameId, instruction } of items) byFrame.set(frameId, [...(byFrame.get(frameId) ?? []), instruction]);
+  const out: FillResult[] = [];
+  for (const [frameId, instructions] of byFrame) {
+    const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func: (i: FillInstruction[]) => (globalThis as Win).__openapply?.fill(i) ?? [], args: [instructions] });
+    out.push(...((r?.result as FillResult[] | undefined) ?? instructions.map((i) => ({ key: i.key, ok: false, reason: 'Frame is gone' }))));
+  }
+  return out;
+}
+
+export async function revealField(tabId: number, frameId: number, key: string) {
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func: (k: string) => (globalThis as Win).__openapply?.reveal(k) ?? false, args: [key] });
+}

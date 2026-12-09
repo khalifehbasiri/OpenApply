@@ -1,0 +1,38 @@
+body { min-width: 320px; }
+.panel { display: flex; flex-direction: column; min-height: 100vh; }
+.panel-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.panel-body { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.panel-foot { margin-top: auto; padding: 10px 12px; font-size: 11.5px; color: var(--faint); text-align: center; border-top: 1px solid var(--border); }
+.job-title { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.fill-group > h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); margin: 4px 0 6px; display: flex; gap: 6px; align-items: center; }
+.fill-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 4px 8px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+.fill-row + .fill-row { margin-top: 6px; }
+.fill-row input[type='checkbox'] { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--accent); }
+.fill-row .lbl { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.fill-row .val { font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 4.5em; overflow: hidden; }
+.fill-row .note { font-size: 11.5px; color: var(--faint); }
+.fill-row .meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: 600 11.5px var(--font); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.picker { border: 1px solid var(--accent); border-radius: 9px; padding: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; grid-column: 1 / -1; }
+.picker-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.picker-list button { text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 6px; color: var(--text); font: 13px var(--font); cursor: pointer; }
+.picker-list button:hover, .picker-list button[aria-pressed='true'] { background: var(--accent-weak); }
+.picker-list button small { color: var(--faint); margin-left: 6px; }
+.sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 2px; display: flex; gap: 8px; }
+.sticky-actions .btn { flex: 1; }
+.subhead { gap: 6px; }
+.subhead h2 { font-size: 14px; margin: 0; }
+.autofill-btn { height: 44px; font-size: 15px; font-weight: 700; width: 100%; }
+.job-logo { flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-weak); color: var(--accent); font-weight: 700; }
+.job-track { border-top: 1px solid var(--border); padding-top: 8px; }
+.list-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.list-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 12px; border: 0; background: none; color: var(--text); font: 13px var(--font); text-align: left; cursor: pointer; }
+.list-row + .list-row { border-top: 1px solid var(--border); }
+.list-row:hover { background: var(--surface-2); }
+.list-row strong { display: block; font-weight: 600; }
+.list-row .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; overflow-wrap: anywhere; }
+.list-row .chev { color: var(--faint); font-size: 18px; }
