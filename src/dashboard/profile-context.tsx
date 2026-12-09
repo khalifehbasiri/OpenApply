@@ -17,6 +17,11 @@ interface ProfileCtx {
 }
 
 const Ctx = createContext<ProfileCtx | null>(null);
+let leaving = false;
+/** The user already confirmed discarding; skip the browser's leave-page prompt. */
+export const allowLeave = () => {
+  leaving = true;
+};
 export const useProfile = () => useContext(Ctx)!;
 
 /** One shared draft for every profile page, so "unsaved changes" means the same thing everywhere. */
@@ -36,7 +41,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => !leaving && e.preventDefault();
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
   }, [dirty]);

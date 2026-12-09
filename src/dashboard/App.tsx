@@ -8,7 +8,7 @@ import { Documents } from './pages/Documents';
 import { Overview } from './pages/Overview';
 import { SectionPage } from './pages/SectionPage';
 import { Skills } from './pages/Skills';
-import { ProfileProvider, useProfile } from './profile-context';
+import { ProfileProvider, allowLeave, useProfile } from './profile-context';
 
 interface Page {
   title: string;
@@ -54,8 +54,6 @@ const NAV: [string, string[]][] = [
 /** Pages shown in the compact editor window the side panel opens ("Your autofill information"). */
 const EDITOR_NAV = ['personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references', 'workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional', 'documents', 'registration'];
 const isEditor = new URLSearchParams(location.search).get('mode') === 'editor';
-/** Set once the user confirmed closing, so the unsaved-changes guard does not ask twice. */
-let closing = false;
 
 const pageOfSection = (id: string) => getSection(id)?.page ?? id;
 
@@ -106,7 +104,7 @@ function SettingsSearch() {
   );
 }
 
-/** Title, deep-link focus, save action and an unsaved-changes guard shared by both layouts. */
+/** Title, deep-link focus and the save action shared by both layouts. */
 function usePage(fallback?: string) {
   const { page, focus } = useRoute(fallback);
   const current = PAGES[page];
@@ -124,13 +122,6 @@ function usePage(fallback?: string) {
     el?.classList.add('flash');
   }, [page, focus, current.title]);
 
-  useEffect(() => {
-    if (!profile.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => !closing && e.preventDefault();
-    addEventListener('beforeunload', warn);
-    return () => removeEventListener('beforeunload', warn);
-  }, [profile.dirty]);
-
   const onSave = async () => ((await profile.save()) ? toast('Saved to your encrypted vault') : toast(`Fix ${errorCount} field${errorCount > 1 ? 's' : ''} first`, true));
   return { page, current, errorCount, onSave, ...profile };
 }
@@ -141,7 +132,7 @@ function Editor() {
   const confirm = useConfirm();
   const close = async () => {
     if (dirty && !(await confirm({ title: 'Close without saving?', body: 'Your unsaved changes will be lost.', confirm: 'Discard and close', danger: true }))) return;
-    closing = true;
+    allowLeave();
     window.close();
   };
 
