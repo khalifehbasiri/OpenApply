@@ -1,11 +1,20 @@
-// Extension pages opened from the panel. The profile editor is a centered popup window, so the
-// job site never hosts (or can detect) OpenApply UI and the panel itself stays small.
+// Extension pages opened from the panel. The profile editor opens over the job page like a modal;
+// where extensions cannot draw on the page (browser pages, the Web Store, PDFs) it opens as a
+// centered popup window instead.
+import { editorUrl } from '../ui/editor-link';
+import { activeTab, showEditorInPage } from './page';
+
 let editorWindow: number | undefined;
 
 export const openDashboard = (hash = '') => chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html${hash}`) });
 
 export async function openEditor(hash = '#/personal') {
-  const url = chrome.runtime.getURL(`dashboard.html?mode=editor${hash}`);
+  const tab = await activeTab();
+  if (tab?.id && /^https?:/.test(tab.url ?? '') && (await showEditorInPage(tab.id, await editorUrl(hash)))) return;
+  await openEditorWindow(await editorUrl(hash));
+}
+
+async function openEditorWindow(url: string) {
   if (editorWindow !== undefined) {
     try {
       const win = await chrome.windows.get(editorWindow, { populate: true });

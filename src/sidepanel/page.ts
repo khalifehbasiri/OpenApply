@@ -1,7 +1,7 @@
 // Bridge to the active tab. The content script is injected only when the user acts here.
 import type { FillInstruction, FillResult, JobPosting, ScannedField } from '../content/types';
 
-type Api = { scan: () => ScannedField[]; fill: (i: FillInstruction[]) => FillResult[]; reveal: (k: string) => boolean; job: () => JobPosting };
+type Api = { scan: () => ScannedField[]; fill: (i: FillInstruction[]) => FillResult[]; reveal: (k: string) => boolean; job: () => JobPosting; openEditor: (url: string) => Promise<boolean> };
 type Win = { __openapply?: Api };
 
 export class PageError extends Error {}
@@ -45,4 +45,15 @@ export async function fillTab(tabId: number, items: { frameId: number; instructi
 
 export async function revealField(tabId: number, frameId: number, key: string) {
   await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func: (k: string) => (globalThis as Win).__openapply?.reveal(k) ?? false, args: [key] });
+}
+
+/** Shows the editor over the page. False on pages extensions cannot touch, or if it did not load. */
+export async function showEditorInPage(tabId: number, url: string): Promise<boolean> {
+  try {
+    await inject(tabId);
+    const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: (u: string) => (globalThis as Win).__openapply?.openEditor(u) ?? false, args: [url] });
+    return r?.result === true;
+  } catch {
+    return false;
+  }
 }
