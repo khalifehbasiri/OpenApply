@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Senior Platform Engineer · Northwind Labs</title>
+    <!-- Dev fixture: a typical job posting with an application form. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Senior Platform Engineer",
+        "hiringOrganization": { "@type": "Organization", "name": "Northwind Labs" },
+        "jobLocation": { "@type": "Place", "address": { "addressLocality": "Toronto", "addressRegion": "ON", "addressCountry": "CA" } },
+        "employmentType": "FULL_TIME",
+        "baseSalary": { "@type": "MonetaryAmount", "currency": "CAD", "value": { "@type": "QuantitativeValue", "minValue": 150000, "maxValue": 180000, "unitText": "YEAR" } },
+        "description": "We are hiring a Senior Platform Engineer to build our Kubernetes platform. You have 5+ years with TypeScript, Go and PostgreSQL. Hybrid in Toronto. We are unable to sponsor work permits for this role."
+      }
+    </script>
+    <style>
+      body { font: 14px system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; color: #222; }
+      label { display: block; margin: 14px 0 4px; font-weight: 600; }
+      input:not([type=radio]):not([type=checkbox]), select, textarea { width: 100%; padding: 6px; box-sizing: border-box; }
+      fieldset { margin-top: 14px; } legend { font-weight: 600; }
+      fieldset label { display: inline; font-weight: 400; margin-right: 12px; }
+    </style>
+    <script type="module" src="/src/content/index.ts"></script>
+  </head>
+  <body>
+    <h1>Senior Platform Engineer</h1>
+    <p>Northwind Labs · Toronto, ON · CA$150,000 – CA$180,000 a year</p>
+    <form onsubmit="event.preventDefault(); alert('The candidate submits, never OpenApply.')">
+      <h2>Personal information</h2>
+      <label for="fn">First name *</label><input id="fn" name="first_name" required />
+      <label for="ln">Last name *</label><input id="ln" name="last_name" required />
+      <label for="em">Email *</label><input id="em" type="email" name="email" required />
+      <label for="ph">Phone</label><input id="ph" type="tel" name="phone" />
+      <label for="li">LinkedIn profile</label><input id="li" name="linkedin" />
+      <label for="city">Current city</label><input id="city" name="city" />
+      <label for="co">Country of residence</label>
+      <select id="co" name="country"><option value="">Select…</option><option>Canada</option><option>United States</option><option>United Kingdom</option></select>
+
+      <h2>Eligibility</h2>
+      <fieldset><legend>Are you legally authorized to work in Canada?</legend>
+        <label><input type="radio" name="auth" value="yes" /> Yes</label><label><input type="radio" name="auth" value="no" /> No</label>
+      </fieldset>
+      <fieldset><legend>Will you now or in the future require sponsorship for employment visa status?</legend>
+        <label><input type="radio" name="sponsor" value="yes" /> Yes</label><label><input type="radio" name="sponsor" value="no" /> No</label>
+      </fieldset>
+      <label for="sal">Desired annual salary (CAD)</label><input id="sal" name="salary" />
+      <label for="start">Earliest start date</label><input id="start" type="date" name="start" />
+
+      <h2>Documents</h2>
+      <label for="cv">Resume/CV</label><input id="cv" type="file" name="resume" />
+
+      <h2>Questions</h2>
+      <label for="why">Why do you want to work at Northwind Labs?</label><textarea id="why" name="q_why" rows="4"></textarea>
+      <label for="hear">How did you hear about us?</label>
+      <select id="hear" name="source"><option value="">Select…</option><option>LinkedIn</option><option>Referral</option><option>Company website</option></select>
+      <label for="mascot">Favourite office snack</label><input id="mascot" name="q_snack" />
+
+      <h2>Voluntary self-identification</h2>
+      <label for="gender">Gender</label>
+      <select id="gender" name="gender"><option value="">Select…</option><option>Woman</option><option>Man</option><option>Non-binary</option><option>I prefer not to say</option></select>
+
+      <p><button>Submit application</button></p>
+    </form>
+  </body>
+</html>

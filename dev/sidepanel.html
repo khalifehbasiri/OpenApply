@@ -4,9 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OpenApply (dev)</title>
+    <style>
+      body { margin: 0; display: flex; height: 100vh; }
+      #root { width: 400px; flex: none; overflow: auto; border-right: 1px solid #888; }
+      #dev-tab { flex: 1; border: 0; background: #fff; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Stand-in for the browser tab the panel sits beside. -->
+    <iframe id="dev-tab" src="/dev/form.html" title="Active tab"></iframe>
     <script type="module" src="/src/dev/shim.ts"></script>
     <script type="module" src="/src/sidepanel/main.tsx"></script>
   </body>
