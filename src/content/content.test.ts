@@ -308,3 +308,21 @@ describe('dropdowns drawn over a hidden select (iCIMS)', () => {
     expect(scan(document).find((f) => f.label === 'Country')?.value).toBe('Canada');
   });
 });
+
+describe('uploads', () => {
+  it('attaches files after every other field, since attaching may reload the page', async () => {
+    document.body.innerHTML = '<label>Resume <input type="file" id="cv"></label><label>First name <input id="fn"></label>';
+    const order: string[] = [];
+    document.getElementById('fn')!.addEventListener('change', () => order.push('fn'));
+    // jsdom has no DataTransfer: record the moment the file is attached instead.
+    (globalThis as { DataTransfer?: unknown }).DataTransfer ??= class {
+      items = { add() {} };
+      files = [];
+    };
+    Object.defineProperty(document.getElementById('cv'), 'files', { set: () => order.push('cv') });
+    const [cv, fn] = scan(document);
+    const res = await fill([{ key: cv.key, value: '', file: { name: 'cv.pdf', type: 'application/pdf', data: btoa('%PDF') } }, { key: fn.key, value: 'Ada' }], document);
+    expect(order).toEqual(['fn', 'cv']);
+    expect(res.map((r) => r.key)).toEqual([cv.key, fn.key]); // results keep the order asked for
+  });
+});

@@ -195,15 +195,17 @@ function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillRe
  * Never submits, never clicks buttons (only options in a field's own list), never touches password fields.
  */
 export async function fill(instructions: FillInstruction[], doc: Document = document, timeoutMs = 4000): Promise<FillResult[]> {
-  const out: FillResult[] = [];
-  for (const ins of instructions) {
+  // Files go last: some sites (iCIMS) submit and reload the page to parse a resume the moment it is attached.
+  const isFile = (i: FillInstruction) => (elementFor(i.key, doc) as HTMLInputElement | null)?.type === 'file';
+  const done = new Map<string, FillResult>();
+  for (const ins of [...instructions.filter((i) => !isFile(i)), ...instructions.filter(isFile)]) {
     try {
-      out.push(await fillOne(ins, doc, timeoutMs));
+      done.set(ins.key, await fillOne(ins, doc, timeoutMs));
     } catch (e) {
-      out.push({ key: ins.key, ok: false, reason: String((e as Error).message) });
+      done.set(ins.key, { key: ins.key, ok: false, reason: String((e as Error).message) });
     }
   }
-  return out;
+  return instructions.map((i) => done.get(i.key)!);
 }
 
 /** Scroll to and briefly outline a field, for "show me" in the review list. */
