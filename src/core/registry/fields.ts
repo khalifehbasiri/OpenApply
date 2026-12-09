@@ -187,6 +187,7 @@ export const FIELDS: FieldDef[] = [
   f('skills', 'years', 'Years of experience', 'number'),
   f('skills', 'lastUsed', 'Last used', MONTHS),
   f('skills', 'roles', 'Preferred for role types', 'list'),
+  f('skills', 'related', 'Used in', 'list', { policy: { autofill: false }, help: 'Work, education and project records that used this skill.' }),
   f('skills', 'all', 'All skills', 'list', {
     computed: true,
     aliases: ['skills', 'technical skills', 'key skills', 'skills and expertise', 'areas of expertise', 'skill set', 'technologies', 'tools and technologies'],

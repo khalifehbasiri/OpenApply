@@ -6,6 +6,7 @@ import { useAppChrome, useSettings, useVaultStatus } from '../ui/hooks';
 import { LockScreen } from '../ui/LockScreen';
 import { Overview } from './pages/Overview';
 import { SectionPage } from './pages/SectionPage';
+import { Skills } from './pages/Skills';
 import { ProfileProvider, useProfile } from './profile-context';
 
 interface Page {
@@ -25,6 +26,7 @@ export const PAGES: Record<string, Page> = {
   links: section('Professional links', 'links'),
   education: section('Education', 'education'),
   work: section('Work experience', 'work'),
+  skills: { title: 'Skills', intro: 'Your skill tags power multiselect autofill and resume comparison.', profile: true, render: () => <Skills /> },
   certifications: section('Certifications', 'certifications'),
   languages: section('Languages', 'languages'),
   experienceBank: section('Experience Bank', 'experienceBank', 'Projects and stories the Prompt Builder can draw on for open-ended questions.'),
