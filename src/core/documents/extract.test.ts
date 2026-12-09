@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { docxXmlToText, unzipEntry } from './extract';
+import { docxXmlToText, pdfLines, unzipEntry } from './extract';
 
 /** Build a minimal ZIP with one entry, stored (0) or deflated (8). */
 async function zip(name: string, content: string, deflate: boolean): Promise<ArrayBuffer> {
@@ -40,5 +40,28 @@ describe('document extraction', () => {
   it('turns DOCX XML into text with paragraphs', () => {
     const xml = '<w:body><w:p><w:r><w:t>Ada Lovelace</w:t></w:r></w:p><w:p><w:r><w:t>Skills: Python &amp; R</w:t><w:tab/><w:t>SQL</w:t></w:r></w:p></w:body>';
     expect(docxXmlToText(xml)).toBe('Ada Lovelace\nSkills: Python & R\tSQL');
+  });
+});
+
+describe('PDF line layout', () => {
+  // pdf.js text items: [scale, 0, 0, scale, x, y]; whitespace items mark gaps.
+  const at = (str: string, x: number, y: number, width: number, hasEOL = false, size = 10) => ({ str, transform: [size, 0, 0, size, x, y], width, hasEOL });
+
+  it('keeps right-aligned columns apart with a tab and joins words by their real gaps', () => {
+    const text = pdfLines([
+      at('W', 40, 700, 9, false, 12),
+      at('ORK', 49, 700, 22),
+      at(' ', 71, 700, 3),
+      at('E', 74, 700, 8, false, 12),
+      at('XPERIENCE', 82, 700, 60, true),
+      at('Northwind', 40, 680, 50),
+      at(' ', 90, 680, 400),
+      at('Remote', 500, 680, 35, true),
+      at('Platform Engineer (internship)', 40, 668, 150),
+      at('Sep. 2023 – Aug. 2024', 450, 668, 100),
+      at('–', 45, 656, 5),
+      at('Built the thing', 55, 656, 80, true),
+    ]);
+    expect(text.split('\n')).toEqual(['WORK EXPERIENCE', 'Northwind\tRemote', 'Platform Engineer (internship)\tSep. 2023 – Aug. 2024', '– Built the thing']);
   });
 });
