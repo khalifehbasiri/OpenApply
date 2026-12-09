@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScannedField } from '../content/types';
-import { findApplication, intentOf, upsertApplication } from '../core/applications';
+import { findApplication, intentOf, upsertApplication, type SavedAnswer } from '../core/applications';
 import { resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
 import { loadBody } from '../core/documents/documents';
 import { addFormatRule, addMapping, classifyEdits, displayValue, fromDisplay, type EditSuggestion } from '../core/learning/learn';
-import { newId, now, records } from '../core/profile/model';
+import { newId, now, records, setValue } from '../core/profile/model';
 import { salaryLabel } from '../core/job/insights';
 import { recognize } from '../core/recognition/recognize';
+import { normalize } from '../core/recognition/text';
 import { getField, getSection } from '../core/registry/fields';
-import { mergeProposals, propose } from '../core/sync/proposals';
 import { EmptyState, cx, useToast } from '../ui/components';
 import { DocumentViewer } from '../ui/DocumentViewer';
 import type { DocumentMeta } from '../core/documents/documents';
@@ -159,30 +159,66 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
 
   const dismiss = (s: EditSuggestion) => setSuggestions((list) => list?.filter((x) => x !== s) ?? null);
 
-  const act = async (s: EditSuggestion, kind: 'format' | 'map' | 'propose' | 'application' | 'answer') => {
-    const job = p.job ? { ...p.job, salary: salaryLabel(p.job.salary), country: p.jobCountry || p.job.countries[0] } : { url: p.tab?.url ?? '', title: p.tab?.title, description: '', company: undefined, location: undefined };
-    if (kind === 'format') await p.kb.save(addFormatRule(p.kb.data, p.host, s.fieldId!, s.after));
-    if (kind === 'map') await p.kb.save(addMapping(p.kb.data, s.field, s.suggestedTarget!, p.host, s.kind === 'mappingCorrection' ? 'site' : 'everywhere', p.profile.data));
-    if (kind === 'propose') {
+  const jobForRecord = () => (p.job ? { ...p.job, salary: salaryLabel(p.job.salary), country: p.jobCountry || p.job.countries[0] } : { url: p.tab?.url ?? '', title: p.tab?.title, description: '', company: undefined, location: undefined });
+
+  /** Answers for these exact questions, used first next time (replacing an older answer to the same question). */
+  const rememberAnswers = async (list: EditSuggestion[]) => {
+    const fresh: SavedAnswer[] = list.map((s) => ({ id: newId('ans'), question: s.field.label, answer: s.after, intent: intentOf(s.field.label), scope: { type: 'general' }, createdAt: now() }));
+    const replaced = (a: SavedAnswer) => a.scope.type === 'general' && fresh.some((f) => normalize(f.question) === normalize(a.question));
+    await p.answers.save([...p.answers.data.filter((a) => !replaced(a)), ...fresh]);
+  };
+
+  /** Writes to the profile directly: the click is the review. Self-identification is still only filled after opting in. */
+  const saveToProfile = async (list: EditSuggestion[]) => {
+    let prof = p.profile.data;
+    for (const s of list) {
       const def = getField(s.fieldId!)!;
       const occurrence = rows.filter((r) => r.match.target === s.fieldId).findIndex((r) => r.field.key === s.key);
-      const recordId = getSection(def.section)?.list ? records(p.profile.data, def.section)[Math.max(0, occurrence)]?.id : undefined;
-      const prop = propose(p.profile.data, { path: def.id, recordId, proposed: fromDisplay(def, s.after) ?? s.after, source: { type: 'application', url: p.tab?.url }, scope: 'global' });
-      if (!prop) return toast('Nothing to update for this field', true);
-      await p.proposals.save(mergeProposals(p.proposals.data, [prop]));
-      toast('Added to profile updates. Review it in the dashboard.');
+      const recordId = getSection(def.section)?.list ? records(prof, def.section)[Math.max(0, occurrence)]?.id : undefined;
+      prof = setValue(prof, def.id, fromDisplay(def, s.after) ?? s.after, recordId);
+    }
+    await p.profile.save(prof);
+  };
+
+  const selfIdNote = p.settings.useSelfIdentification ? '' : ' Self-identification answers are filled only after you turn them on in Settings.';
+
+  const act = async (s: EditSuggestion, kind: 'format' | 'map' | 'profile' | 'application' | 'answer') => {
+    if (kind === 'format') {
+      await p.kb.save(addFormatRule(p.kb.data, p.host, s.fieldId!, s.after));
+      toast(`Saved. On ${p.host}, “${getField(s.fieldId!)?.label}” is written like "${s.after}".`);
+    }
+    if (kind === 'map') {
+      const site = s.kind === 'mappingCorrection';
+      await p.kb.save(addMapping(p.kb.data, s.field, s.suggestedTarget!, p.host, site ? 'site' : 'everywhere', p.profile.data));
+      toast(`Saved. This question is filled from “${getField(s.suggestedTarget!)?.label}”${site ? ` on ${p.host}` : ''} from now on.`);
+    }
+    if (kind === 'profile') {
+      await saveToProfile([s]);
+      toast(`Saved "${s.after}" to your profile as “${getField(s.fieldId!)?.label}”.${s.kind === 'selfId' ? selfIdNote : ''}`);
     }
     if (kind === 'application') {
+      const job = jobForRecord();
       const existing = findApplication(p.applications.data, job.url);
       const answers = [...(existing?.answers ?? []), { question: fieldName(s.field), answer: s.after, fieldId: s.fieldId, at: now() }];
       await p.applications.save(upsertApplication(p.applications.data, job, { answers }));
-      toast('Saved with this application');
+      toast('Kept in this job\'s application record. Your profile is unchanged.');
     }
     if (kind === 'answer') {
-      await p.answers.save([...p.answers.data, { id: newId('ans'), question: fieldName(s.field), answer: s.after, intent: intentOf(s.field.label), scope: { type: 'general' }, createdAt: now() }]);
-      toast('Saved as a reusable answer');
+      await rememberAnswers([s]);
+      toast(`Saved. Next time a form asks this question, OpenApply answers "${s.after}".`);
     }
     dismiss(s);
+  };
+
+  // "Remember all": answers to questions OpenApply did not know, plus self-identification answers.
+  const rememberable = (suggestions ?? []).filter((s) => s.field.label && ['newAnswer', 'wrongField', 'selfId'].includes(s.kind));
+  const rememberAll = async () => {
+    const answers = rememberable.filter((s) => s.kind !== 'selfId');
+    const selfId = rememberable.filter((s) => s.kind === 'selfId');
+    if (answers.length) await rememberAnswers(answers);
+    if (selfId.length) await saveToProfile(selfId);
+    setSuggestions((list) => list?.filter((x) => !rememberable.includes(x)) ?? null);
+    toast(`Remembered ${rememberable.length} answer${rememberable.length === 1 ? '' : 's'}. OpenApply fills them next time.${selfId.length ? selfIdNote : ''}`);
   };
 
   const errorBox = error && (
@@ -311,52 +347,96 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
 
       {suggestions && (
         <section className="card card-body stack sm">
-          <h3>What OpenApply learned from your edits</h3>
-          {suggestions.length === 0 && <p className="small muted">No edits to learn from. Change a field on the page, then try again.</p>}
-          {suggestions.map((s) => (
-            <div key={s.key} className="callout stack sm">
-              <div className="small">
-                <strong>{fieldName(s.field)}</strong>: {s.before ? <><s className="faint">{s.before}</s> → </> : null}
-                {s.after}
+          <h3>Learn from your answers</h3>
+          {suggestions.length === 0 ? (
+            <p className="small muted">Nothing new to learn. Fill in or change a field on the page, then try again.</p>
+          ) : (
+            <p className="small muted">You filled in or changed these fields. Choose what OpenApply should remember. Nothing is saved until you click.</p>
+          )}
+          {rememberable.length > 1 && (
+            <button className="btn primary sm" onClick={rememberAll}>
+              Remember all {rememberable.length} answers
+            </button>
+          )}
+          {suggestions.map((s) => {
+            const quoted = `"${s.after.length > 40 ? `${s.after.slice(0, 40)}…` : s.after}"`;
+            const target = (id?: string) => `“${getField(id ?? '')?.label ?? ''}”`;
+            const remember = s.field.label && (
+              <button className="btn sm" onClick={() => act(s, 'answer')}>
+                Remember {quoted} for this question
+              </button>
+            );
+            return (
+              <div key={s.key} className="callout stack sm">
+                <strong className="small">{fieldName(s.field)}</strong>
+                <div className="small">
+                  {s.before ? (
+                    <>
+                      Changed <s className="faint">{s.before}</s> to <strong>{s.after}</strong>
+                    </>
+                  ) : (
+                    <>
+                      Your answer: <strong>{s.after}</strong>
+                    </>
+                  )}
+                </div>
+                <div className="small muted">
+                  {s.explanation}
+                  {s.kind === 'selfId' && selfIdNote}
+                </div>
+                <div className="row wrap">
+                  {(s.kind === 'newAnswer' || s.kind === 'wrongField') && remember}
+                  {s.kind === 'missingMapping' && (
+                    <>
+                      <button className="btn sm" onClick={() => act(s, 'map')}>
+                        Always fill this from {target(s.suggestedTarget)}
+                      </button>
+                      {remember}
+                    </>
+                  )}
+                  {s.kind === 'mappingCorrection' && (
+                    <>
+                      <button className="btn sm" onClick={() => act(s, 'map')}>
+                        Fill it from {target(s.suggestedTarget)} on this site
+                      </button>
+                      {remember}
+                    </>
+                  )}
+                  {s.kind === 'formatting' && (
+                    <button className="btn sm" onClick={() => act(s, 'format')}>
+                      Write it like this on this site
+                    </button>
+                  )}
+                  {(s.kind === 'selfId' || s.kind === 'missingValue') && (
+                    <button className="btn sm" onClick={() => act(s, 'profile')}>
+                      Save {quoted} to your profile
+                    </button>
+                  )}
+                  {s.kind === 'profileUpdate' && (
+                    <>
+                      <button className="btn sm" onClick={() => act(s, 'profile')}>
+                        Update your profile to {quoted}
+                      </button>
+                      <button className="btn sm" onClick={() => act(s, 'application')}>
+                        Only for this job
+                      </button>
+                    </>
+                  )}
+                  {s.kind === 'applicationAnswer' && (
+                    <>
+                      <button className="btn sm" onClick={() => act(s, 'application')}>
+                        Keep it with this job only
+                      </button>
+                      {remember}
+                    </>
+                  )}
+                  <button className="btn ghost sm" onClick={() => dismiss(s)}>
+                    Not now
+                  </button>
+                </div>
               </div>
-              <div className="small muted">{s.explanation}</div>
-              <div className="row wrap">
-                {s.kind === 'formatting' && /\d/.test(s.after) && (
-                  <button className="btn sm" onClick={() => act(s, 'format')}>
-                    Remember format on this site
-                  </button>
-                )}
-                {s.suggestedTarget && (
-                  <button className="btn sm" onClick={() => act(s, 'map')}>
-                    Map to {getField(s.suggestedTarget)?.label}
-                  </button>
-                )}
-                {s.kind === 'missingMapping' && !s.suggestedTarget && (
-                  <button className="btn sm" onClick={() => setMapping(s.key)}>
-                    Map field
-                  </button>
-                )}
-                {(s.kind === 'profileUpdate' || s.kind === 'missingValue') && p.settings.suggestProfileUpdates && (
-                  <button className="btn sm" onClick={() => act(s, 'propose')}>
-                    Propose profile update
-                  </button>
-                )}
-                {(s.kind === 'applicationAnswer' || s.kind === 'openEnded' || s.kind === 'profileUpdate') && (
-                  <button className="btn sm" onClick={() => act(s, 'application')}>
-                    Save with this application
-                  </button>
-                )}
-                {s.kind === 'openEnded' && (
-                  <button className="btn sm" onClick={() => act(s, 'answer')}>
-                    Save as reusable answer
-                  </button>
-                )}
-                <button className="btn ghost sm" onClick={() => dismiss(s)}>
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </section>
       )}
 

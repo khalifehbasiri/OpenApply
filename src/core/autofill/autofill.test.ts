@@ -135,6 +135,21 @@ describe('second choices and the resume', () => {
     expect(text.instruction).toMatchObject({ value: 'Caribbean', alternatives: ['Black or African American'] }); // a searchable list tries both
   });
 
+  it('answers a question with the answer saved for it, in a dropdown too', () => {
+    const answers = [{ id: 'a1', question: 'Do you have relationships with any public officials?', answer: 'No', scope: { type: 'general' as const }, createdAt: '' }];
+    const runWith = (f: ScannedField) => {
+      const ctx = { profile: profile(), settings: DEFAULT_SETTINGS, job: { host: 'jobs.example.com' }, kb: emptyKB(), docs: [], answers };
+      return resolveAll([f], [recognize(f, { kb: ctx.kb, host: ctx.job.host, custom: [] })], ctx)[0];
+    };
+    const select = runWith(field('* Do you have relationships with any public officials?', { kind: 'select', options: opts('Yes', 'No') }));
+    expect(select).toMatchObject({ status: 'ready', selected: true, display: 'No', note: 'Your saved answer' });
+    const combobox = runWith(field('Do you have relationships with any public officials?')); // searchable lists scan as text
+    expect(combobox.instruction?.value).toBe('No');
+    answers.push({ id: 'a2', question: 'I agree to the terms above.', answer: 'Yes', scope: { type: 'general' as const }, createdAt: '' });
+    const agree = runWith(field('I agree to the terms above.', { kind: 'checkbox' }));
+    expect(agree).toMatchObject({ status: 'confirm', selected: false, instruction: { value: true } }); // consent boxes wait for a look
+  });
+
   it('attaches the default resume without asking, unless asked to', () => {
     const resume = field('Resume/CV ✱ Attach resume/CV', { kind: 'file', name: 'resume' });
     const ctxDocs: DocumentMeta[] = [{ id: 'd1', name: 'resume.pdf', kind: 'resume', mime: 'application/pdf', size: 1, importedAt: '', modifiedAt: '', version: 1, tags: [], roles: [], isDefault: true }];

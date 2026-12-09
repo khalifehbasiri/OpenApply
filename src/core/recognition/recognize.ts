@@ -55,23 +55,27 @@ function compatible(kind: ScannedField['kind'], target: Target) {
   return (kind === 'file') === (f.type === 'file');
 }
 
-function scoreText(text: string, alias: string) {
+function scoreText(text: string, alias: string, question = false) {
   if (!text || !alias) return 0;
   if (text === alias) return 1;
+  // A lone word inside a longer sentence is noise: "first" in "First Nations", "to" in "I agree to the terms",
+  // "company" in a question about outside business activities.
+  const words = text.split(' ').length;
+  if (!alias.includes(' ') && words > 4 && (alias.length < 6 || (question && words > 6))) return 0;
   return hasPhrase(text, alias) ? 0.55 + 0.4 * (alias.length / text.length) : 0;
 }
 
 function aliasCandidates(field: ScannedField, index: IndexEntry[]): Map<Target, number> {
-  const texts: [string, number][] = [
-    [normalize(field.label), 1],
-    [normalize(field.placeholder), 0.85],
-    [humanize(field.name), 0.75],
+  const texts: [string, number, boolean][] = [
+    [normalize(field.label), 1, looksLikeQuestion(field.label)],
+    [normalize(field.placeholder), 0.85, false],
+    [humanize(field.name), 0.75, false],
   ];
   const context = normalize(field.context);
   const best = new Map<Target, number>();
   for (const e of index) {
     if (!compatible(field.kind, e.target)) continue;
-    let s = Math.max(...texts.map(([t, w]) => scoreText(t, e.alias) * w));
+    let s = Math.max(...texts.map(([t, w, q]) => scoreText(t, e.alias, q) * w));
     if (s === 0) continue;
     if (getSection(e.section)?.context?.some((w) => hasPhrase(context, w))) s += 0.06;
     if (s > (best.get(e.target) ?? 0)) best.set(e.target, s);

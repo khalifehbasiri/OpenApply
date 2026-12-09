@@ -81,17 +81,22 @@ This keeps the profile out of the web page: a site only ever receives the values
 
 ## Learning flow
 
-After a scan, the user can fill or edit the page and press **Learn from my inputs**. The panel rescans and classifies each field the user changed or filled, including dropdown choices and fields that appeared after the scan. Values the profile already holds are skipped, and a page value is turned back into the stored form ("No" to NO, "Canada" to CA) before it is proposed; one that does not fit the field ("Part time only" for a yes/no field) is saved with the application instead. Yes/no answers are never used as a hint for which field a question is:
+After a scan, the user can fill or edit the page and press **Learn from my inputs**. The panel rescans and classifies each field the user changed or filled, including dropdown choices and fields that appeared after the scan. Values the profile already holds are skipped, and a page value is turned back into the stored form ("No" to NO, "Canada" to CA). Yes/no and decline answers are never used as a hint for which field a question is. Each suggestion shows the answer, one sentence on what OpenApply concluded, and buttons that name their result; nothing is saved until the user clicks:
 
-| Observation | Classified as | Result |
+| Observation | Kind | Button |
 | --- | --- | --- |
-| New value equals another profile field's value | Recognition correction | Proposed mapping change |
-| Field was unrecognized and the user mapped it | Missing mapping | Personal KB mapping (+ sanitized training example) |
-| Same value after normalization, different format | Formatting requirement | Site format rule; profile unchanged |
-| Context-dependent field (salary, sponsorship, motivation) | Application-specific answer | Saved with the application, not the global profile |
-| Profile value was empty | Missing profile value | Profile update proposal |
-| Profile value differs | Updated profile value | Profile update proposal (side-by-side review) |
-| Open-ended textarea question | Open-ended | Routed to the Prompt Builder; approved answer saved with scope |
+| Question OpenApply does not know | New answer | Remember "X" for this question (saved answer) |
+| Filled from a profile field, but the answer does not fit it ("No" in a date) | Wrong field | Remember "X" for this question |
+| Unknown question whose answer equals a profile value | Missing mapping | Always fill this from "Field" (mapping everywhere) |
+| Filled from one field, answer equals another field's value | Mapping correction | Fill it from "Field" on this site (site mapping) |
+| Same value, different format | Formatting | Write it like this on this site (format rule) |
+| Self-identification question | Self-ID | Save "X" to your profile (filled only after opting in) |
+| Profile value empty, or different | Missing value / update | Save or update the profile (the click is the review) |
+| Context-dependent field (salary, sponsorship) | Application answer | Keep it with this job only, or remember it for this question |
+
+"Remember all" saves every new answer, wrong-field answer and self-identification answer in one click. A saved answer for an exact question is used before any guess: it fills text boxes, native and searchable dropdowns, and radios (long answers and consent checkboxes wait for confirmation).
+
+Recognition ignores a one-word alias inside a longer sentence when the word is short ("first" in "First Nations", "to" in "I agree to the terms") or the sentence is a question of more than six words.
 
 ## Storage separation
 

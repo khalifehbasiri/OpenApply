@@ -63,6 +63,23 @@ describe('recognition', () => {
     expect(target('Given appellation', { name: 'q_17' }, kb)).toBe('personal.legalFirstName');
   });
 
+  it('does not read a lone short word inside a long question as a field', () => {
+    // "First Nations" is not a first name; "agree to the terms" is not an end date; a question about the company is not the company.
+    expect(target('* Do you identify as an Indigenous Person (First Nations, Inuit, Metis)?')).toBe('selfId.indigenous');
+    expect(target('* I agree to the terms above.')).toBeNull();
+    expect(target('Are you currently participating in any outside business activities that you intend to continue should you obtain employment with the company?')).toBeNull();
+    // Short labels still match their single words.
+    expect(target('First')).toBe('personal.legalFirstName');
+    expect(target('To', { context: 'Work experience' })).toBe('work.end');
+    expect(target('Are you a veteran?')).toBe('selfId.veteran');
+  });
+
+  it('knows Employment Equity questions', () => {
+    expect(target('* Do you identify as a member of a visible minority?')).toBe('selfId.visibleMinority');
+    expect(target('* Do you identify as a person with a visible or non-visible disability?')).toBe('selfId.disability');
+    expect(target('Preferred Pronoun')).toBe('personal.pronouns');
+  });
+
   it('recognizes custom fields by their labels', () => {
     const custom = [{ id: 'c1', label: 'Hacker News username', value: 'ada' }];
     expect(recognize(field('Hacker News username'), { ...ctx(), custom }).target).toBe('custom:c1');

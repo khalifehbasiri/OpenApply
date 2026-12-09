@@ -76,7 +76,24 @@ describe('learns from what the user filled in', () => {
     expect(classifyEdits([rowFor(f, { status: 'confirm', selected: false, display: 'Augusta' })], [{ ...f, value: 'Augusta' }], new Map(), p)).toEqual([]);
     const fullTime = field('oa23', 'Available for full time work?', { kind: 'select', options: [...yesNo, { value: '2', label: 'Part time only' }] });
     const [s] = classifyEdits([rowFor(fullTime, { status: 'empty', selected: false })], [{ ...fullTime, value: '2' }], new Map(), p);
-    expect(s.kind).toBe('applicationAnswer');
+    expect(s.kind).toBe('wrongField'); // offered as an answer to remember for this question
+  });
+
+  it('never takes a yes or no for another field, even a self-identification one', () => {
+    const q = setValue(p, 'selfId.transgender', 'No');
+    const f = field('oa24', 'Do you have relationships with any public officials?', { kind: 'select', options: yesNo });
+    const [s] = classifyEdits([rowFor(f)], [{ ...f, value: '0' }], new Map(), q);
+    expect(s).toMatchObject({ kind: 'newAnswer', after: 'No' });
+    expect(s.suggestedTarget).toBeUndefined();
+  });
+
+  it('spots a wrong guess and self-identification answers', () => {
+    const end = field('oa25', 'Leaving date');
+    const [wrong] = classifyEdits([rowFor(end, { match: { target: 'work.end', confidence: 0.7, reason: '', alternatives: [], openEnded: false, sensitive: false } })], [{ ...end, value: 'No' }], new Map([['oa25', '12/2026']]), p);
+    expect(wrong).toMatchObject({ kind: 'wrongField', before: '12/2026', after: 'No' });
+    const gender = field('oa26', 'Gender Identity', { kind: 'select', options: [{ value: '', label: 'No Selection' }, { value: 'm', label: 'Man' }] });
+    const [self] = classifyEdits([rowFor(gender, { status: 'skipped', selected: false })], [{ ...gender, value: 'm' }], new Map(), p);
+    expect(self).toMatchObject({ kind: 'selfId', fieldId: 'selfId.gender', after: 'Man' });
   });
 
   it('reads page values back into stored ones', () => {
