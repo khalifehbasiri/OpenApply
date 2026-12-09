@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { reviewCount } from '../core/profile/model';
 import { FIELDS, getSection } from '../core/registry/fields';
 import { lock } from '../core/vault/vault';
 import { AppProviders, Brand, Switch, cx, useConfirm, useToast } from '../ui/components';
@@ -9,7 +10,7 @@ import { Answers } from './pages/Answers';
 import { Applications } from './pages/Applications';
 import { Mappings } from './pages/Mappings';
 import { Overview } from './pages/Overview';
-import { SectionPage } from './pages/SectionPage';
+import { SectionPage, sectionsOnPage } from './pages/SectionPage';
 import { Settings } from './pages/Settings';
 import { Skills } from './pages/Skills';
 import { DocumentsWithSync, Updates } from './pages/Updates';
@@ -119,6 +120,13 @@ function SettingsSearch() {
   );
 }
 
+/** Red count of imported fields to check on a profile page. */
+function ReviewCount({ page }: { page: string }) {
+  const { draft } = useProfile();
+  const n = reviewCount(draft, sectionsOnPage(page).filter((s) => s.list).map((s) => s.id));
+  return n ? <span className="nav-count" title={`${n} to check`}>{n}</span> : null;
+}
+
 /** Title, deep-link focus and the save action shared by both layouts. */
 function usePage(fallback?: string) {
   const { page, focus } = useRoute(fallback);
@@ -180,6 +188,7 @@ function Editor() {
           {EDITOR_NAV.map((id) => (
             <a key={id} href={`#/${id}`} className={cx('nav-item', id === page && 'active')} aria-current={id === page ? 'page' : undefined}>
               {PAGES[id].title}
+              <ReviewCount page={id} />
             </a>
           ))}
         </nav>
@@ -220,6 +229,7 @@ function Shell() {
               .map((id) => (
                 <a key={id} href={`#/${id}`} className={cx('nav-item', id === page && 'active')} aria-current={id === page ? 'page' : undefined}>
                   {PAGES[id].title}
+                  <ReviewCount page={id} />
                 </a>
               ))}
           </nav>

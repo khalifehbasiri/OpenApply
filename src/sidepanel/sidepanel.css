@@ -35,4 +35,5 @@ body { min-width: 320px; }
 .list-row:hover { background: var(--surface-2); }
 .list-row strong { display: block; font-weight: 600; }
 .list-row .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; overflow-wrap: anywhere; }
+.list-row .sub.warn { color: var(--danger); font-weight: 600; }
 .list-row .chev { color: var(--faint); font-size: 18px; }
