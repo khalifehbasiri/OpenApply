@@ -18,7 +18,8 @@ OpenApply is a Chrome (Manifest V3) extension. Everything runs on the user's mac
 | Side panel (`sidepanel.html`) | Next to the job page, kept narrow | Job card (salary, eligibility, sponsorship signals, tracking), one-click **Autofill**, a result summary, and rows that open the editor. Two sub-views: **Review fields** (every field with its mapping and confidence, unknown-field resolution, Training Mode, "learn from my edits") and **Answer questions** (Prompt Builder, Answer Importer) |
 | Profile editor (`editor.html`) | A modal over the job page, opened from the panel (a popup window where pages cannot be drawn on) | "Your autofill information": profile sections, documents and profile updates with one save bar |
 | Dashboard (`dashboard.html`) | Its own tab (extension page) | Overview, profile, documents, skills, Experience Bank, saved answers, learned mappings, applications, profile updates, settings, backup |
-| Background worker | Service worker | Opens the panel on toolbar click, runs the auto-lock alarm |
+| Floating button (`launcher.js`) | Right edge of job postings and application forms | Appears by itself when a page looks like a job posting; a click opens the side panel. Registered only while its setting is on |
+| Background worker | Service worker | Opens the panel on toolbar or floating-button click, registers the floating button, runs the auto-lock alarm |
 | Content script (`content.js`) | Injected on demand into the job page | Scans form fields, reads job-posting metadata, writes approved values |
 
 The side panel and the dashboard import the same `src/core` modules and read the same encrypted records. There is one profile database.
@@ -112,7 +113,7 @@ Global knowledge is never written at runtime. The Training Mode export produces 
 
 **React, plain CSS tokens, no Tailwind or shadcn/ui.** The dashboard is form-heavy and largely generated from the registry, so it needs a small set of components (field, record card, tag editor, dialog, toast). A ~400-line token-based stylesheet gives light/dark themes and a shared look across both pages with no build plugin and no copied component code to maintain. Revisit if the component count grows past what one stylesheet can hold.
 
-**On-demand injection instead of a persistent content script.** Nothing runs on a page until the side panel asks. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
+**On-demand injection instead of a persistent content script.** The scanner and filler run on a page only when the side panel asks. The one always-on script is the optional floating button: a 3 KB script that reads page structure (JSON-LD `JobPosting`, the host and path, a file upload next to an email field) to decide whether to show itself. It holds no profile data, ignores synthetic clicks, and is unregistered entirely when the setting is off. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
 
 **Compact panel, editor as an in-page modal.** The panel shares the screen with the application form, so it holds only what is needed while applying. "Your autofill information" opens over the job page: the content script adds a dimmed backdrop and a cross-origin iframe of `editor.html`, so the page can neither read nor script the editor. This needs `editor.html` and `assets/*` to be web-accessible, which is guarded three ways:
 

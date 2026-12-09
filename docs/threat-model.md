@@ -38,7 +38,7 @@
 
 ## Known gaps
 
-- `host_permissions: <all_urls>` is broad. It is required for cross-domain, multi-page applications; scripts are only injected when the user acts in the side panel.
+- `host_permissions: <all_urls>` is broad. It is required for cross-domain, multi-page applications. The scanner and filler are injected only when the user acts in the side panel; the floating button runs on http(s) pages while its setting is on, reads only page structure, and can be switched off in Settings (which unregisters it).
 - The content script shares the page's DOM, so a hostile page can read any value once it is written into its fields. That is inherent to autofill and is why values are only written on user approval.
 - While the overlay is open, its dynamic URL is visible in the page's DOM, so that page can tell OpenApply is installed for the rest of the browser session. It still cannot frame a working editor (the token is spent).
 - Session-key storage trades some exposure for usability (see T2). A stricter "unlock per page" mode is a possible setting.

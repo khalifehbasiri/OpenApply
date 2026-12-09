@@ -50,7 +50,7 @@ The whole flow can be rehearsed without loading the extension: `npm run dev`, th
 
 1. `npm install && npm run build`, load `dist/` as an unpacked extension.
 2. Create a vault, fill the profile, reload, unlock.
-3. Open a Greenhouse or Lever posting, open the side panel, press **Autofill**: confident fields are filled, the rest are counted as "to review".
+3. Open a Greenhouse or Lever posting: the floating OpenApply button appears on the right edge. Click it to open the side panel, then press **Autofill**: confident fields are filled, the rest are counted as "to review".
 4. Open **Review fields**, select the remaining fields you want, fill them.
 5. Change a value on the page, press **Learn from my edits**, accept a proposal under **Profile updates**, then revert it.
 6. Map an unknown field in Training Mode, reload the page, autofill again: it is recognized.

@@ -9,6 +9,8 @@ A private, local-first browser extension that fills in job applications for you.
 
 ## What it does
 
+**Floating button.** On job postings and application forms, a small OpenApply button appears on the right edge of the page. Click it to open the side panel. You can hide it on a page, or turn it off in Settings.
+
 **Side panel, next to the application.** It stays compact so the form keeps most of the screen:
 
 - A job card: company, title, location, salary, sponsorship signals and whether you can work in the job's country, based on your own per-country work authorization.
@@ -67,13 +69,13 @@ Start with [docs/architecture.md](docs/architecture.md). Privacy and security de
 
 ## Privacy in one paragraph
 
-Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. Scripts run on a page only while the side panel is open on it, to read the posting (this can be turned off) and to fill when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
+Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. The floating button checks each page for a job posting and reads nothing else (it can be turned off). Everything else runs only when you open the side panel: reading the posting, and filling when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
 
 ## Limitations
 
 - Custom JavaScript dropdowns (react-select, Workday widgets) are not filled yet; native inputs, selects, radios, checkboxes and file uploads are.
 - Resume parsing proposes contact details, links and skills; it does not yet import employment or education history.
-- The extension requests access to all sites because applications span many applicant tracking systems. It still does nothing on a page until you open the side panel there.
+- The extension requests access to all sites because applications span many applicant tracking systems.
 
 ## License
 
