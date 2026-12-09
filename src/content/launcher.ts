@@ -1,7 +1,8 @@
 // The floating OpenApply button. Registered on every http(s) page while the "Show the OpenApply
 // button" setting is on; it only reads the page to decide whether it is a job posting or an
-// application form, and never sees profile data. Clicking it asks the service worker to dock the
-// panel in the page, or close it if open.
+// application form, and never sees profile data. On a job page it tells the service worker once per
+// address, which reads the posting so the application pages after it know the job. Clicking it asks
+// the service worker to dock the panel in the page, or close it if open.
 import { looksLikeJobPage } from './detect';
 
 const CSS = `
@@ -44,8 +45,15 @@ hide.addEventListener('click', () => {
   host.remove();
 });
 
+let reported = '';
 function update() {
-  const show = !dismissed && alive() && looksLikeJobPage();
+  const job = alive() && looksLikeJobPage();
+  // After load, so postings in iframes (iCIMS) are there to read.
+  if (job && document.readyState === 'complete' && reported !== location.href) {
+    reported = location.href;
+    chrome.runtime.sendMessage({ type: 'openapply:jobPage' }).catch(() => {});
+  }
+  const show = !dismissed && job;
   if (show && !host.isConnected) document.documentElement.append(host);
   if (!show && host.isConnected) host.remove();
 }
@@ -58,4 +66,5 @@ new MutationObserver(() => {
     update();
   }, 1000);
 }).observe(document.documentElement, { childList: true, subtree: true });
+addEventListener('load', update);
 update();

@@ -9,7 +9,7 @@ A private, local-first browser extension that fills in job applications for you.
 
 ## What it does
 
-**Floating button.** On job postings and application forms, a small OpenApply button appears on the right edge of the page. Click it to open the panel. You can hide it on a page, or turn it off in Settings.
+**Floating button.** On job postings and application forms, a small OpenApply button appears on the right edge of the page. Click it to open the panel. You can hide it on a page, or turn it off in Settings. While it is on, opening a posting is enough for OpenApply to know the job: the title, company and description carry over to the application pages after it (also when Apply opens a new tab), where the panel and the Prompt Builder use them.
 
 **Panel, docked in the page.** The floating button or the toolbar icon opens it along the right edge of the job page; × closes it. It is an extension page in a sealed frame, so the site can neither read nor script it. On pages extensions cannot draw on (browser pages, the Web Store, PDFs) it opens in Chrome's side panel instead, which is also on the toolbar icon's right-click menu. It stays compact so the form keeps most of the screen:
 
@@ -74,7 +74,7 @@ Start with [docs/architecture.md](docs/architecture.md). Privacy and security de
 
 ## Privacy in one paragraph
 
-Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. The floating button checks each page for a job posting and reads nothing else (it can be turned off). Everything else runs only when you open the panel: reading the posting, and filling when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
+Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. The floating button checks each page for a job posting (it can be turned off). On a posting, OpenApply reads the public job details and keeps them in memory for that tab until you close it, so the application pages that follow know the job. Everything else runs only when you open the panel, and filling only when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
 
 ## Limitations
 

@@ -128,7 +128,7 @@ export function Settings() {
       <section className="card card-body stack">
         <h2>Autofill</h2>
         {toggle('showLauncher', 'Show the OpenApply button on job postings', 'A small button on the edge of job postings and application forms that opens the side panel. It only reads the page to spot job postings and never sees your profile.')}
-        {toggle('detectJobs', 'Detect job postings', 'Reads the posting on the page when you open the side panel, to show salary, eligibility and the job country.')}
+        {toggle('detectJobs', 'Detect job postings', 'Reads the posting when you open one, to show salary, eligibility and the job country, and keeps it for that tab so the application pages after it know the job.')}
         {toggle('keepPageValues', 'Keep values already on the page', 'Off: Autofill replaces what a field holds with your saved value. On: it skips fields that already have something in them.')}
         {toggle('askBeforeResume', 'Ask before attaching your resume')}
         <div className="field">

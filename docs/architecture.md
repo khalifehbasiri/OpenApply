@@ -111,6 +111,7 @@ Recognition ignores a one-word alias inside a longer sentence when the word is s
 | Settings | Theme, thresholds, auto-lock minutes | No (nothing personal) | `settings` |
 | Session key | Raw AES key while unlocked | In memory only | `chrome.storage.session` |
 | Editor token | One-time token for opening the editor over a page | In memory only | `chrome.storage.session` `editor.token` |
+| Recent posting | The last structured job posting a tab showed (public text), for the application pages after it | In memory only, dropped when the tab closes | `chrome.storage.session` `job.<tabId>` |
 
 Global knowledge is never written at runtime. The Training Mode export produces sanitized candidate aliases for a developer to review and add to the registry by pull request.
 
@@ -118,7 +119,7 @@ Global knowledge is never written at runtime. The Training Mode export produces 
 
 **React, plain CSS tokens, no Tailwind or shadcn/ui.** The dashboard is form-heavy and largely generated from the registry, so it needs a small set of components (field, record card, tag editor, dialog, toast). A ~400-line token-based stylesheet gives light/dark themes and a shared look across both pages with no build plugin and no copied component code to maintain. Revisit if the component count grows past what one stylesheet can hold.
 
-**On-demand injection instead of a persistent content script.** The scanner and filler run on a page only when the side panel asks. The one always-on script is the optional floating button: a 3 KB script that reads page structure (JSON-LD `JobPosting`, the host and path, a file upload next to an email field) to decide whether to show itself. It holds no profile data, ignores synthetic clicks, and is unregistered entirely when the setting is off. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
+**On-demand injection instead of a persistent content script.** The scanner and filler run on a page only when the side panel asks. The one always-on script is the optional floating button: a 3 KB script that reads page structure (JSON-LD `JobPosting`, the host and path, a file upload next to an email field) to decide whether to show itself. It holds no profile data, ignores synthetic clicks, and is unregistered entirely when the setting is off. Once a page has loaded and looks like a job page, it tells the service worker (once per address), which reads the posting from every frame (iCIMS keeps it in an iframe) and keeps a structured `JobPosting` for that tab. On an application form without one, the panel uses the posting from the same tab, or from the tab that opened it. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
 
 **Compact panel, editor as an in-page modal.** The panel shares the screen with the application form, so it holds only what is needed while applying. "Your autofill information" opens over the job page: the content script adds a dimmed backdrop and a cross-origin iframe of `editor.html`, so the page can neither read nor script the editor. This needs `editor.html` and `assets/*` to be web-accessible, which is guarded three ways:
 

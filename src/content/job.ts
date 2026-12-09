@@ -4,7 +4,13 @@ import type { JobPosting } from './types';
 
 type Json = Record<string, unknown>;
 
-const htmlToText = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.replace(/\s+\n/g, '\n').trim() ?? '';
+/** Posting HTML as plain text, keeping headings, paragraphs and list items on their own lines. */
+function htmlToText(html: string) {
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  body.querySelectorAll('li').forEach((li) => li.prepend('- '));
+  body.querySelectorAll('p, br, li, div, tr, h1, h2, h3, h4, h5, h6').forEach((el) => el.after('\n'));
+  return (body.textContent ?? '').replace(/[ \t ]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 const arr = <T>(v: T | T[] | undefined): T[] => (v == null ? [] : Array.isArray(v) ? v : [v]);
 const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined);
 

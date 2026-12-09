@@ -14,7 +14,7 @@ const ELIGIBILITY: Record<EligibilityStatus, [string, string]> = {
 };
 
 export function JobCard() {
-  const { job, host, profile, applications, jobCountry, setJobCountry } = usePanel();
+  const { job, host, tab, profile, applications, jobCountry, setJobCountry } = usePanel();
   const toast = useToast();
   if (!job)
     return (
@@ -43,6 +43,7 @@ export function JobCard() {
           {job.company && <div className="small muted">{job.company}</div>}
           <div className="job-title">{job.title || 'Untitled posting'}</div>
           <div className="small muted">{[job.location, salary].filter(Boolean).join(' · ')}</div>
+          {tab?.url && job.url !== tab.url && <div className="small faint">From the posting you opened before this page</div>}
         </div>
       </div>
       <div className="row wrap">
