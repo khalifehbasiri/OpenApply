@@ -11,8 +11,11 @@ Adding several education and work records, skills, links and preferences in the 
 Importing a resume with new skills and links proposes additions and never deletes existing data.
 - Test: `sync/sync.test.ts` ("never proposes deletions", "proposes new skills only")
 
-Every job and degree on the resume becomes a reviewable record; two titles at one employer stay two jobs, and a job already saved only gets its missing details.
+Every job and degree on the resume becomes a record with separate fields and one bullet per description line; two titles at one employer stay two jobs, and a job already saved only gets its missing details.
 - Test: `sync/resume-sections.test.ts`, `documents/extract.test.ts` ("PDF line layout")
+
+The first import saves what fills empty fields and empty sections without asking; a later resume's new jobs, skills and different values wait for review. Guessed or missing fields are flagged until edited or confirmed.
+- Test: `sync/resume-sections.test.ts` ("first import and review flags")
 
 ## 3. Unknown field learning
 An unfamiliar label ("Forename") can be mapped to a canonical field, and the mapping works on the next compatible form.

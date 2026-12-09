@@ -180,7 +180,7 @@ function Editor() {
           checked={settings.suggestProfileUpdates}
           onChange={(v) => update({ suggestProfileUpdates: v })}
           label="Suggest updates from your resumes and application edits"
-          help="When you upload a new resume or change an answer in a form, OpenApply proposes the change here. Nothing is saved until you accept it."
+          help="A new resume fills empty fields right away. Anything from a resume or a form edit that would change what you saved waits here for you to accept."
         />
       </div>
       <div className="editor-body">

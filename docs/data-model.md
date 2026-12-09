@@ -13,7 +13,7 @@ The profile is one object, grouped by section. Object sections hold single value
 | `address` | object | Two lines, unit, country, region, city, county/district, postal code, time zone. |
 | `links` | object + list | LinkedIn, GitHub, GitLab, portfolio, website, plus arbitrary `{label, url}` links. |
 | `education` | list | Degree type and field of study stored separately; month dates; GPA and scale; status. |
-| `work` | list | Summary and description separate; responsibilities, accomplishments, technologies, verified metrics; month dates; current flag. |
+| `work` | list | Summary, and the description as a list of bullet points; responsibilities, accomplishments, technologies, verified metrics; month dates; current flag. |
 | `skills` | list | Canonical name, aliases, category, user-confirmed proficiency and years (null until confirmed), related records. |
 | `certifications`, `languages`, `projects`, `stories`, `references` | lists | Projects and STAR stories form the Experience Bank used by the Prompt Builder. References are third-party data and are never put in prompts. |
 | `workAuth` | list, one per country | Citizenship, permanent residence, authorization, sponsorship *now* and *in future* as `YES/NO/UNKNOWN`, basis, expiry, restrictions, last confirmed. Never a government ID number. |
@@ -79,10 +79,12 @@ interface Proposal {
   scope: 'global' | 'application';
   detectedAt: string;
   status: 'pending' | 'accepted' | 'rejected' | 'applied' | 'reverted';
+  review?: string[];        // fields of a new record to check (guessed or missing)
+  auto?: boolean;           // fills something empty: saved on import without asking
 }
 ```
 
-Accepting applies the change and keeps `previous`, so an applied proposal can be reverted.
+Accepting applies the change and keeps `previous`, so an applied proposal can be reverted. An applied record proposal copies `review` into that record's provenance, which the editor shows as red fields until the user edits or confirms them.
 
 ## Applications and saved answers
 
