@@ -1,12 +1,15 @@
 // Bridge to the active tab. The content script is injected only when the user acts here.
 import type { FillInstruction, FillResult, JobPosting, ScannedField } from '../content/types';
+import { isFramed } from '../ui/editor-link';
 
 type Api = { scan: () => ScannedField[]; fill: (i: FillInstruction[]) => FillResult[]; reveal: (k: string) => boolean; job: () => JobPosting; openEditor: (url: string) => Promise<boolean> };
 type Win = { __openapply?: Api };
 
 export class PageError extends Error {}
 
+/** The tab the panel works on: its own tab when docked in a page, the active tab in Chrome's side panel. */
 export async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
+  if (isFramed()) return chrome.tabs.getCurrent();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 }

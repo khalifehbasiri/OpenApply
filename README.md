@@ -9,9 +9,9 @@ A private, local-first browser extension that fills in job applications for you.
 
 ## What it does
 
-**Floating button.** On job postings and application forms, a small OpenApply button appears on the right edge of the page. Click it to open the side panel. You can hide it on a page, or turn it off in Settings.
+**Floating button.** On job postings and application forms, a small OpenApply button appears on the right edge of the page. Click it to open the panel. You can hide it on a page, or turn it off in Settings.
 
-**Side panel, next to the application.** It stays compact so the form keeps most of the screen:
+**Panel, docked in the page.** The floating button or the toolbar icon opens it along the right edge of the job page; × closes it. It is an extension page in a sealed frame, so the site can neither read nor script it. On pages extensions cannot draw on (browser pages, the Web Store, PDFs) it opens in Chrome's side panel instead, which is also on the toolbar icon's right-click menu. It stays compact so the form keeps most of the screen:
 
 - A job card: company, title, location, salary, sponsorship signals and whether you can work in the job's country, based on your own per-country work authorization.
 - **Autofill** scans the form and fills confident fields: names, contact details, links, address, work authorization for the right country, availability and saved answers.
@@ -27,7 +27,7 @@ A private, local-first browser extension that fills in job applications for you.
 - Profile updates: changes found in a new resume or in your form edits, shown side by side. Accept or reject each one; accepted changes can be reverted.
 - Your first resume fills the profile without asking: anything that goes into an empty field, and every job, degree and skill when that section is still empty. Later resumes that differ from your profile wait for review. Everything saved this way is listed in the history and can be reverted.
 - Resume import reads your name, contact details, links, skills, every job (employer, title, employment type, place, dates, bullets) and every degree (school, degree, field, minor, GPA, coursework, dates). Two titles at the same employer become two jobs. A job's company, title, place, dates and each bullet are separate fields, as application forms ask for them. **Compare with profile** re-reads a resume you imported earlier.
-- Imported fields worth a second look are marked in red: a month assumed from a year-only date, a title and employer told apart by layout alone, or a key field the resume does not have. Edit the field or press **Looks right** to clear it; the editor and side panel count what is left.
+- Imported fields worth a second look are marked in red: a month assumed from a year-only date, a title and employer told apart by layout alone, or a key field the resume does not have. Edit the field or press **Looks right** to clear it; the editor and panel count what is left.
 - Applications, saved answers, learned mappings with a sanitized training export, settings, encrypted backup and restore.
 
 ## Install (developer build)
@@ -39,7 +39,7 @@ npm install
 npm run build
 ```
 
-Then open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the `dist/` folder. Click the OpenApply toolbar button to open the side panel. The dashboard opens on first install, where you create your vault.
+Then open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the `dist/` folder. Click the OpenApply toolbar button on a web page to open the panel. The dashboard opens on first install, where you create your vault.
 
 ## Development
 
@@ -72,7 +72,7 @@ Start with [docs/architecture.md](docs/architecture.md). Privacy and security de
 
 ## Privacy in one paragraph
 
-Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. The floating button checks each page for a job posting and reads nothing else (it can be turned off). Everything else runs only when you open the side panel: reading the posting, and filling when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
+Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using a key derived from your passphrase (PBKDF2-SHA-256, 600,000 iterations). While unlocked, the key is held in session memory and cleared after the idle time you choose. Web pages only see the values written into their own fields. The floating button checks each page for a job posting and reads nothing else (it can be turned off). Everything else runs only when you open the panel: reading the posting, and filling when you press Autofill. Password fields are never touched. There is no server and no analytics, and no way to recover a forgotten passphrase. Keep an encrypted backup.
 
 ## Limitations
 
