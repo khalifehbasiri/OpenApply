@@ -93,10 +93,10 @@ describe('autofill resolution', () => {
     expect(rows.map((r) => r.display)).toEqual(['Analytical Engines Ltd', 'Difference Co']);
   });
 
-  it('respects existing page values', () => {
+  it('replaces values already on the page, unless asked to keep them', () => {
     const [r] = run([field('First name', { value: 'Augusta' })]);
-    expect(r.selected).toBe(false);
-    expect(run([field('First name', { value: 'Augusta' })], {}, { preserveExistingValues: false })[0].selected).toBe(true);
+    expect(r).toMatchObject({ selected: true, display: 'Ada' });
+    expect(run([field('First name', { value: 'Augusta' })], {}, { keepPageValues: true })[0].selected).toBe(false);
   });
 
   it('uses the registration email on account creation forms and skips passwords', () => {
