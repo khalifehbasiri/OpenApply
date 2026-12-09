@@ -1,0 +1,300 @@
+import type { FillInstruction, ScannedField, ScannedOption } from '../../content/types';
+import { findAnswer, type SavedAnswer } from '../answers';
+import { pickDocument, type DocumentKind, type DocumentMeta } from '../documents/documents';
+import type { KB } from '../learning/kb';
+import { isEmpty, records, valueOf } from '../profile/model';
+import type { Profile, Rec, Value } from '../profile/types';
+import type { Match } from '../recognition/recognize';
+import { hasPhrase, normalize } from '../recognition/text';
+import { COUNTRY_CURRENCY, countriesIn, countryName, toCountryCode } from '../registry/countries';
+import { getField, getSection, policyOf, type FieldDef } from '../registry/fields';
+import { lookupSkill } from '../registry/skills';
+import type { Settings } from '../settings';
+
+export interface JobContext {
+  host: string;
+  country?: string;
+  currency?: string;
+  title?: string;
+  company?: string;
+  employmentType?: string;
+}
+
+export type RowStatus = 'ready' | 'confirm' | 'empty' | 'unknown' | 'skipped' | 'openEnded' | 'ambiguous';
+
+export interface FillRow {
+  field: ScannedField;
+  match: Match;
+  status: RowStatus;
+  /** Human-readable value that will be written. */
+  display?: string;
+  instruction?: FillInstruction;
+  /** Upload fields: the document to attach (loaded at fill time). */
+  docId?: string;
+  note?: string;
+  selected: boolean;
+}
+
+export interface ResolveContext {
+  profile: Profile;
+  settings: Settings;
+  job: JobContext;
+  kb: KB;
+  docs: DocumentMeta[];
+  answers: SavedAnswer[];
+}
+
+const PLACEHOLDER_OPTION = /^(select|choose|please select|please choose|none selected|--+|-|\s*)$/;
+const DOC_KIND: Record<string, DocumentKind> = { 'documents.resume': 'resume', 'documents.coverLetter': 'cover_letter', 'documents.transcript': 'transcript' };
+
+// --- option matching -------------------------------------------------------------
+
+const realOptions = (options: ScannedOption[]) => options.filter((o) => o.value !== '' && !PLACEHOLDER_OPTION.test(normalize(o.label)));
+
+/** Best option for a value: exact > option contains value > value contains option. Ambiguity returns null. */
+export function matchOption(options: ScannedOption[], value: string): ScannedOption | null {
+  const v = normalize(value);
+  if (!v) return null;
+  const scored = realOptions(options)
+    .map((o) => {
+      const l = normalize(o.label);
+      const ov = normalize(o.value);
+      const s = l === v || ov === v ? 3 : hasPhrase(l, v) ? 2 + v.length / l.length : l.length >= 3 && hasPhrase(v, l) ? 1 + l.length / v.length : 0;
+      return { o, s };
+    })
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s);
+  if (!scored.length || (scored[1] && scored[1].s === scored[0].s)) return null;
+  return scored[0].o;
+}
+
+const yesNo = (options: ScannedOption[], yes: boolean) => realOptions(options).find((o) => new RegExp(`^${yes ? 'yes' : 'no'}\\b`).test(normalize(o.label))) ?? null;
+
+function matchCountry(options: ScannedOption[], code: string) {
+  return realOptions(options).find((o) => o.value.toUpperCase() === code || toCountryCode(o.label) === code) ?? null;
+}
+
+function matchSkills(options: ScannedOption[], skills: Rec[]): ScannedOption[] {
+  const picked = new Map<string, ScannedOption>();
+  for (const s of skills) {
+    const canonical = lookupSkill(String(s.name));
+    const terms = new Set([s.name, ...((s.aliases as string[]) ?? []), ...(canonical ? [canonical.name, ...canonical.aliases] : [])].map((t) => normalize(String(t))));
+    // Exact names and approved aliases only: never "Java" for "JavaScript".
+    const o = realOptions(options).find((x) => terms.has(normalize(x.label)) || terms.has(normalize(x.value)));
+    if (o) picked.set(o.value, o);
+  }
+  return [...picked.values()];
+}
+
+// --- value formatting -----------------------------------------------------------
+
+const digits = (s: string) => s.replace(/\D/g, '');
+
+export function applyPattern(value: string, pattern: string): string | undefined {
+  const d = digits(value);
+  if ((pattern.match(/#/g) ?? []).length !== d.length) return undefined;
+  let i = 0;
+  return pattern.replace(/#/g, () => d[i++]);
+}
+
+function formatDate(iso: string, field: ScannedField) {
+  const [y, m, d] = iso.split('-');
+  const hint = normalize(field.placeholder + ' ' + field.label);
+  if (/mm dd yyyy/.test(hint)) return `${m}/${d}/${y}`;
+  if (/dd mm yyyy/.test(hint)) return `${d}/${m}/${y}`;
+  return iso;
+}
+
+function formatMonth(ym: string, field: ScannedField) {
+  const [y, m] = ym.split('-');
+  const hint = normalize(field.label + ' ' + field.placeholder);
+  if (/\byear\b/.test(hint) && !/\bmonth\b/.test(hint)) return y;
+  return `${m}/${y}`;
+}
+
+const asText = (def: FieldDef, v: Value): string => {
+  if (Array.isArray(v)) return v.join(', ');
+  if (def.type === 'tristate') return v === 'YES' ? 'Yes' : v === 'NO' ? 'No' : '';
+  if (def.type === 'boolean') return v ? 'Yes' : 'No';
+  if (def.type === 'country') return countryName(String(v));
+  return String(v);
+};
+
+// --- context-dependent values ---------------------------------------------------
+
+/** Index of the work authorization record for this question, or a reason it is unclear. */
+function workAuthIndex(field: ScannedField, ctx: ResolveContext): { index?: number; note?: string; ambiguous?: boolean } {
+  const inQuestion = countriesIn(`${field.label} ${field.context}`);
+  if (inQuestion.length > 1) return { ambiguous: true, note: `The question mentions ${inQuestion.map(countryName).join(' and ')}. Answer it yourself.` };
+  const country = inQuestion[0] ?? ctx.job.country;
+  if (!country) return { ambiguous: true, note: 'Which country is this about? Set the job country at the top of the panel.' };
+  const index = records(ctx.profile, 'workAuth').findIndex((r) => r.country === country);
+  return index < 0 ? { note: `No work authorization saved for ${countryName(country)}.` } : { index };
+}
+
+/** Salary value only when the saved expectation clearly applies to this job. */
+function compensation(def: FieldDef, ctx: ResolveContext): { value?: Value; note?: string; clear: boolean } {
+  const { job, profile } = ctx;
+  const jobCurrency = job.currency ?? (job.country ? COUNTRY_CURRENCY[job.country] : undefined);
+  const title = normalize(job.title);
+  const contexts = records(profile, 'compensationContexts')
+    .map((r) => {
+      const checks = [r.country ? r.country === job.country : null, r.role ? !!title && hasPhrase(title, normalize(String(r.role))) : null, r.employmentType ? normalize(job.employmentType).includes(normalize(String(r.employmentType)).split(' ')[0]) : null].filter((c) => c !== null);
+      return { r, ok: checks.length > 0 && checks.every(Boolean), n: checks.length };
+    })
+    .filter((x) => x.ok)
+    .sort((a, b) => b.n - a.n);
+  const key = def.key === 'range' ? null : def.key;
+  if (contexts[0]) {
+    const r = contexts[0].r;
+    const value = key ? r[key] : r.min && r.max ? `${r.min}-${r.max}${r.currency ? ` ${r.currency}` : ''}` : undefined;
+    return { value, clear: true, note: 'Context-specific expectation' };
+  }
+  if (def.key === 'current') return { value: valueOf(profile, def.id), clear: false, note: 'Current salary: some jurisdictions forbid asking' };
+  const currency = profile.data.compensation?.currency as string | undefined;
+  if (jobCurrency && currency && jobCurrency !== currency) return { clear: false, note: `Your saved expectation is in ${currency}; this job pays in ${jobCurrency}.` };
+  return { value: valueOf(profile, def.id), clear: !!jobCurrency && jobCurrency === currency };
+}
+
+// --- main -----------------------------------------------------------------------
+
+function row(field: ScannedField, match: Match, status: RowStatus, extra: Partial<FillRow> = {}): FillRow {
+  return { field, match, status, selected: false, ...extra };
+}
+
+/** Turn a stored value into an instruction this specific control accepts. */
+function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Value, ctx: ResolveContext, skills?: Rec[]): { instruction?: FillInstruction; display?: string; note?: string; confirm?: boolean } {
+  const key = field.key;
+  const choice = ['select', 'radio', 'multiselect', 'checkboxGroup'].includes(field.kind);
+  const multiple = field.kind === 'multiselect' || field.kind === 'checkboxGroup';
+
+  if (choice) {
+    if (multiple) {
+      const opts = skills ? matchSkills(field.options, skills) : (Array.isArray(value) ? value : [value]).map((v) => matchOption(field.options, String(v))).filter((o): o is ScannedOption => !!o);
+      return opts.length ? { instruction: { key, value: opts.map((o) => o.value) }, display: opts.map((o) => o.label).join(', ') } : { note: 'None of your values match the options' };
+    }
+    let opt: ScannedOption | null = null;
+    if (def?.type === 'tristate' || def?.type === 'boolean') opt = value === 'UNKNOWN' ? null : yesNo(field.options, value === 'YES' || value === true);
+    else if (def?.type === 'country') opt = matchCountry(field.options, String(value));
+    else if (def?.id === 'contact.phoneCountryCode') {
+      const pc = ctx.profile.data.contact?.phoneCountry as string | undefined;
+      const withCode = realOptions(field.options).filter((o) => hasPhrase(normalize(o.label), normalize(String(value))) || o.value === value);
+      opt = (pc && withCode.find((o) => toCountryCode(o.label.replace(/\(.*\)|\+\d+/g, '')) === pc)) || (withCode.length === 1 ? withCode[0] : null);
+    } else opt = matchOption(field.options, asText(def ?? ({ type: 'text' } as FieldDef), value));
+    return opt ? { instruction: { key, value: opt.value }, display: opt.label } : { note: `No option matches "${asText(def ?? ({ type: 'text' } as FieldDef), value)}"` };
+  }
+
+  if (field.kind === 'checkbox') {
+    if (def?.type === 'tristate') return value === 'UNKNOWN' ? { note: 'Saved as "not sure"' } : { instruction: { key, value: value === 'YES' }, display: value === 'YES' ? 'Checked' : 'Unchecked' };
+    if (def?.type === 'boolean') return { instruction: { key, value: !!value }, display: value ? 'Checked' : 'Unchecked' };
+    return { note: 'Checkbox does not match a yes/no field' };
+  }
+
+  let text = def ? asText(def, value) : String(value);
+  let confirm = false;
+  let note: string | undefined;
+  if (def?.type === 'month') {
+    if (field.kind === 'month') text = String(value);
+    else if (field.kind === 'date') {
+      text = `${value}-01`;
+      confirm = true;
+      note = 'Only month and year are saved; the 1st was used for the day';
+    } else text = formatMonth(String(value), field);
+  } else if (def?.type === 'date' && field.kind !== 'date') text = formatDate(String(value), field);
+  else if (def?.type === 'phone') {
+    const rule = ctx.kb.formats.find((r) => r.host === ctx.job.host && r.fieldId === def.id);
+    const placeholderPattern = digits(field.placeholder).length >= 7 ? field.placeholder.replace(/\d/g, '#') : undefined;
+    text = (rule && applyPattern(text, rule.pattern)) ?? (placeholderPattern && applyPattern(text, placeholderPattern)) ?? text;
+    if (rule) note = 'Formatted the way you corrected it on this site';
+  }
+  if (field.kind === 'number' && !Number.isFinite(Number(text))) return { note: 'Field expects a number' };
+  return { instruction: { key, value: text }, display: text, note, confirm };
+}
+
+export function resolveField(field: ScannedField, match: Match, ctx: ResolveContext, occurrence: number, pageHasPassword: boolean): FillRow {
+  const { profile, settings, job } = ctx;
+  if (field.kind === 'password') return row(field, match, 'skipped', { note: 'Left to your browser password manager' });
+
+  if (match.openEnded && !match.target) {
+    const saved = findAnswer(ctx.answers, field.label, job);
+    if (saved && ['textarea', 'text'].includes(field.kind))
+      return row(field, match, 'confirm', { display: saved.answer, instruction: { key: field.key, value: saved.answer }, note: `Saved ${saved.scope.type} answer` });
+    return row(field, match, 'openEnded', { note: 'Open-ended: use the Prompt Builder or answer it yourself' });
+  }
+  if (!match.target) return row(field, match, 'unknown', { note: match.reason });
+  if (match.target === 'ignore') return row(field, match, 'skipped', { note: 'You chose to ignore this field' });
+
+  // Custom local fields.
+  if (match.target.startsWith('custom:')) {
+    const rec = records(profile, 'custom').find((c) => `custom:${c.id}` === match.target);
+    if (!rec || isEmpty(rec.value)) return row(field, match, 'empty', { note: 'Custom field has no value' });
+    const r = toInstruction(field, undefined, rec.value, ctx);
+    return finalize(field, match, r, settings, false);
+  }
+
+  const def = getField(match.target);
+  if (!def) return row(field, match, 'unknown', { note: 'Unknown field id' });
+  const policy = policyOf(def);
+  if (!policy.autofill) return row(field, match, 'skipped', { note: 'This field is never autofilled' });
+  if (def.section === 'selfId' && !settings.useSelfIdentification)
+    return row(field, match, 'skipped', { note: 'Voluntary self-identification. Opt in under Settings to use saved answers.' });
+
+  // Uploads come from the document library.
+  if (def.type === 'file') {
+    const doc = pickDocument(ctx.docs, DOC_KIND[def.id], def.id === 'documents.resume' ? settings.defaultResumeId : null);
+    if (!doc) return row(field, match, 'empty', { note: 'No document of this type in your library' });
+    const confirm = def.id !== 'documents.resume' || settings.confirmResumeUpload;
+    return row(field, match, confirm ? 'confirm' : 'ready', { display: doc.name, docId: doc.id, instruction: { key: field.key, value: doc.name }, selected: !confirm && match.confidence >= settings.confidenceThreshold });
+  }
+
+  // Which record of a list section, and context-dependent values.
+  let index = getSection(def.section)?.list ? occurrence : 0;
+  let value: Value;
+  let note: string | undefined;
+  let clear = true;
+  if (def.section === 'workAuth') {
+    const wa = workAuthIndex(field, ctx);
+    if (wa.ambiguous) return row(field, match, 'ambiguous', { note: wa.note });
+    if (wa.index === undefined) return row(field, match, 'empty', { note: wa.note });
+    index = wa.index;
+    value = valueOf(profile, def.id, index);
+    note = `Your answer for ${countryName(String(records(profile, 'workAuth')[index].country))}`;
+  } else if (def.section === 'compensation') {
+    const c = compensation(def, ctx);
+    if (c.value === undefined || isEmpty(c.value)) return row(field, match, 'empty', { note: c.note ?? 'No salary expectation saved' });
+    ({ value, note, clear } = { value: c.value, note: c.note, clear: c.clear });
+  } else if (def.id === 'contact.email' && pageHasPassword && !isEmpty(profile.data.registration?.email)) {
+    value = profile.data.registration.email;
+    note = 'Registration email (account creation form)';
+  } else if (def.section === 'references' && !records(profile, 'references')[index]?.canShare) {
+    return row(field, match, 'skipped', { note: 'Reference has not given permission to share' });
+  } else value = valueOf(profile, def.id, index);
+
+  if (isEmpty(value)) return row(field, match, 'empty', { note: `No ${def.label.toLowerCase()} saved` });
+  const r = toInstruction(field, def, value, ctx, def.id === 'skills.all' ? records(profile, 'skills') : undefined);
+  r.note = [note, r.note].filter(Boolean).join(' · ') || undefined;
+  return finalize(field, match, r, settings, policy.confirm || !clear);
+}
+
+function finalize(field: ScannedField, match: Match, r: ReturnType<typeof toInstruction>, settings: Settings, mustConfirm: boolean): FillRow {
+  if (!r.instruction) return row(field, match, 'empty', { note: r.note });
+  const status: RowStatus = mustConfirm || r.confirm ? 'confirm' : 'ready';
+  const current = Array.isArray(field.value) ? field.value.join(',') : field.value;
+  const already = !!current && current !== 'false';
+  const same = already && current === (Array.isArray(r.instruction.value) ? r.instruction.value.join(',') : String(r.instruction.value));
+  const selected = status === 'ready' && match.confidence >= settings.confidenceThreshold && !(already && settings.preserveExistingValues);
+  const note = same ? 'Already filled' : already && settings.preserveExistingValues ? 'The page already has a value; tick to overwrite' : r.note;
+  return { field, match, status, display: r.display, instruction: r.instruction, note, selected };
+}
+
+/** Resolve every field. Repeated canonical fields map to successive records (2nd "Company" -> 2nd job). */
+export function resolveAll(fields: ScannedField[], matches: Match[], ctx: ResolveContext): FillRow[] {
+  const seen = new Map<string, number>();
+  const pageHasPassword = fields.some((f) => f.kind === 'password');
+  return fields.map((f, i) => {
+    const t = matches[i].target ?? '';
+    const n = seen.get(t) ?? 0;
+    seen.set(t, n + 1);
+    return resolveField(f, matches[i], ctx, n, pageHasPassword);
+  });
+}

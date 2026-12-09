@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import type { ScannedField } from '../../content/types';
+import { emptyKB } from '../learning/kb';
+import { emptyProfile, setValue } from '../profile/model';
+import type { Profile } from '../profile/types';
+import { recognize } from '../recognition/recognize';
+import { DEFAULT_SETTINGS, type Settings } from '../settings';
+import { applyPattern, matchOption, resolveAll, type JobContext } from './resolve';
+
+let n = 0;
+const field = (label: string, extra: Partial<ScannedField> = {}): ScannedField => ({ key: `oa${++n}`, kind: 'text', label, name: '', placeholder: '', autocomplete: '', context: '', options: [], required: false, value: '', ...extra });
+const opts = (...labels: string[]) => [{ value: '', label: 'Select…' }, ...labels.map((l, i) => ({ value: `v${i}`, label: l }))];
+
+function profile(): Profile {
+  let p = emptyProfile();
+  p = setValue(p, 'personal.legalFirstName', 'Ada');
+  p = setValue(p, 'personal.legalLastName', 'Lovelace');
+  p = setValue(p, 'contact.email', 'ada@example.com');
+  p = setValue(p, 'contact.phone', '4165550123');
+  p = setValue(p, 'compensation.expected', 150000);
+  p = setValue(p, 'compensation.currency', 'CAD');
+  p = setValue(p, 'selfId.gender', 'Woman');
+  p.lists.workAuth = [
+    { id: 'ca', country: 'CA', citizen: 'YES', authorized: 'YES', sponsorshipNow: 'NO', sponsorshipFuture: 'NO' },
+    { id: 'us', country: 'US', citizen: 'NO', authorized: 'NO', sponsorshipNow: 'YES', sponsorshipFuture: 'YES' },
+  ];
+  p.lists.work = [
+    { id: 'w1', company: 'Analytical Engines Ltd', title: 'Engineer' },
+    { id: 'w2', company: 'Difference Co', title: 'Intern' },
+  ];
+  p.lists.skills = ['JavaScript', 'Python', 'React', 'PostgreSQL'].map((name, i) => ({ id: `s${i}`, name, aliases: [] }));
+  return p;
+}
+
+function run(fields: ScannedField[], job: Partial<JobContext> = {}, settings: Partial<Settings> = {}, p = profile()) {
+  const ctx = { profile: p, settings: { ...DEFAULT_SETTINGS, ...settings }, job: { host: 'jobs.example.com', ...job }, kb: emptyKB(), docs: [], answers: [] };
+  const matches = fields.map((f) => recognize(f, { kb: ctx.kb, host: ctx.job.host, custom: [] }));
+  return resolveAll(fields, matches, ctx);
+}
+
+describe('autofill resolution', () => {
+  it('fills basic fields and selects them for filling', () => {
+    const [first, email] = run([field('First name'), field('Email')]);
+    expect(first).toMatchObject({ status: 'ready', display: 'Ada', selected: true });
+    expect(email).toMatchObject({ status: 'ready', display: 'ada@example.com' });
+  });
+
+  it('work authorization by country', () => {
+    const yn = opts('Yes', 'No');
+    const [ca, us] = run([field('Are you legally authorized to work in Canada?', { kind: 'radio', options: yn }), field('Are you legally authorized to work in the United States?', { kind: 'radio', options: yn })]);
+    expect(ca).toMatchObject({ status: 'ready', display: 'Yes' });
+    expect(us).toMatchObject({ status: 'ready', display: 'No' });
+    const [spons] = run([field('Will you now or in the future require sponsorship?', { kind: 'select', options: yn })], { country: 'US' });
+    expect(spons.display).toBe('Yes');
+  });
+
+  it('ambiguous jurisdiction is not filled', () => {
+    const [r] = run([field('Are you legally authorized to work in this country?', { kind: 'radio', options: opts('Yes', 'No') })]);
+    expect(r).toMatchObject({ status: 'ambiguous', selected: false });
+    expect(r.instruction).toBeUndefined();
+  });
+
+  it('sensitive fields need opt-in and confirmation', () => {
+    const g = () => field('Gender', { kind: 'select', options: opts('Man', 'Woman', 'Decline to self-identify') });
+    expect(run([g()])[0]).toMatchObject({ status: 'skipped', selected: false });
+    const optedIn = run([g()], {}, { useSelfIdentification: true })[0];
+    expect(optedIn).toMatchObject({ status: 'confirm', display: 'Woman', selected: false });
+  });
+
+  it('never applies a salary in the wrong currency', () => {
+    const [usd] = run([field('Desired salary')], { country: 'US' });
+    expect(usd).toMatchObject({ status: 'empty' });
+    expect(usd.note).toMatch(/CAD.*USD/);
+    const [cad] = run([field('Desired salary')], { country: 'CA' });
+    expect(cad).toMatchObject({ status: 'ready', display: '150000' });
+  });
+
+  it('prefers a matching context-specific salary', () => {
+    const p = profile();
+    p.lists.compensationContexts = [{ id: 'c1', country: 'US', currency: 'USD', expected: 180000 }];
+    expect(run([field('Desired salary')], { country: 'US' }, {}, p)[0]).toMatchObject({ status: 'ready', display: '180000' });
+  });
+
+  it('skills multiselect uses exact names and aliases only', () => {
+    const options = opts('Java', 'JavaScript', 'React Native', 'React', 'Postgres', 'Python');
+    const [r] = run([field('Skills', { kind: 'multiselect', options })]);
+    expect(r.display).toBe('JavaScript, Python, React, Postgres');
+  });
+
+  it('maps repeated fields to successive records', () => {
+    const rows = run([field('Company', { context: 'Work experience' }), field('Company', { context: 'Work experience' })]);
+    expect(rows.map((r) => r.display)).toEqual(['Analytical Engines Ltd', 'Difference Co']);
+  });
+
+  it('respects existing page values', () => {
+    const [r] = run([field('First name', { value: 'Augusta' })]);
+    expect(r.selected).toBe(false);
+    expect(run([field('First name', { value: 'Augusta' })], {}, { preserveExistingValues: false })[0].selected).toBe(true);
+  });
+
+  it('uses the registration email on account creation forms and skips passwords', () => {
+    const p = setValue(profile(), 'registration.email', 'jobs@example.com');
+    const rows = run([field('Email'), field('Password', { kind: 'password' })], {}, {}, p);
+    expect(rows[0].display).toBe('jobs@example.com');
+    expect(rows[1]).toMatchObject({ status: 'skipped' });
+  });
+
+  it('formats phone numbers from placeholder patterns', () => {
+    expect(run([field('Phone', { placeholder: '(555) 555-5555' })])[0].display).toBe('(416) 555-0123');
+    expect(applyPattern('4165550123', '###-###-####')).toBe('416-555-0123');
+    expect(applyPattern('123', '###-###-####')).toBeUndefined();
+  });
+
+  it('matches options without substituting different values', () => {
+    expect(matchOption(opts("Bachelor's Degree", "Master's Degree"), 'Bachelor')?.label).toBe("Bachelor's Degree");
+    expect(matchOption(opts('JavaScript'), 'Java')).toBeNull();
+    expect(matchOption(opts('Yes', 'Yes, with conditions'), 'Yes')?.label).toBe('Yes');
+  });
+});
