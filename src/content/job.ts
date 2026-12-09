@@ -1,0 +1,80 @@
+import { countriesIn, toCountryCode } from '../core/registry/countries';
+import type { JobPosting } from './types';
+
+type Json = Record<string, unknown>;
+
+const htmlToText = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.replace(/\s+\n/g, '\n').trim() ?? '';
+const arr = <T>(v: T | T[] | undefined): T[] => (v == null ? [] : Array.isArray(v) ? v : [v]);
+const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined);
+
+function findPosting(node: unknown): Json | undefined {
+  for (const n of arr(node as Json | Json[])) {
+    if (!n || typeof n !== 'object') continue;
+    if (arr(n['@type'] as string | string[]).includes('JobPosting')) return n;
+    const inner = findPosting(n['@graph']);
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
+function fromJsonLd(doc: Document): Partial<JobPosting> | undefined {
+  for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    let data: unknown;
+    try {
+      data = JSON.parse(s.textContent ?? '');
+    } catch {
+      continue;
+    }
+    const p = findPosting(data);
+    if (!p) continue;
+    const org = p.hiringOrganization as Json | undefined;
+    const addresses = arr(p.jobLocation as Json | Json[]).map((l) => (l?.address ?? l) as Json);
+    const countries = [
+      ...addresses.map((a) => toCountryCode(str((a?.addressCountry as Json)?.name) ?? str(a?.addressCountry) ?? '')),
+      ...arr(p.applicantLocationRequirements as Json | Json[]).map((r) => toCountryCode(str(r?.name) ?? '')),
+    ].filter((c): c is string => !!c);
+    const salary = p.baseSalary as Json | undefined;
+    const value = salary?.value as Json | number | undefined;
+    return {
+      source: 'json-ld',
+      title: str(p.title),
+      company: str(org?.name) ?? str(p.hiringOrganization),
+      location: addresses.map((a) => [str(a?.addressLocality), str(a?.addressRegion), str(a?.addressCountry)].filter(Boolean).join(', ')).filter(Boolean).join(' / ') || undefined,
+      countries: [...new Set(countries)],
+      remote: p.jobLocationType === 'TELECOMMUTE' || undefined,
+      employmentType: arr(p.employmentType as string | string[]).join(', ') || undefined,
+      salary: salary
+        ? {
+            currency: str(salary.currency),
+            min: Number((value as Json)?.minValue ?? (typeof value === 'number' ? value : (value as Json)?.value)) || undefined,
+            max: Number((value as Json)?.maxValue) || undefined,
+            unit: str((value as Json)?.unitText),
+          }
+        : undefined,
+      datePosted: str(p.datePosted),
+      description: htmlToText(str(p.description) ?? ''),
+    };
+  }
+  return undefined;
+}
+
+const SALARY = /(?:[$€£]|USD|CAD|EUR|GBP|AUD)\s?\d[\d,.]*\s?[kK]?(?:\s?(?:-|–|to)\s?(?:[$€£]|USD|CAD|EUR|GBP|AUD)?\s?\d[\d,.]*\s?[kK]?)?(?:\s?(?:per|\/)\s?(?:year|yr|hour|hr|annum|month))?/;
+
+/** Job posting details from structured data, falling back to the visible page. */
+export function extractJob(doc: Document = document, url = location.href): JobPosting {
+  const ld = fromJsonLd(doc);
+  const main = doc.querySelector('main, article, [role="main"]') ?? doc.body;
+  const pageText = (main as HTMLElement).innerText ?? main.textContent ?? '';
+  const description = (ld?.description || pageText).slice(0, 30_000);
+  const salaryText = description.match(SALARY)?.[0];
+  return {
+    url,
+    host: new URL(url).host,
+    source: 'page',
+    title: doc.querySelector('h1')?.textContent?.trim() || doc.title,
+    countries: ld?.countries?.length ? ld.countries : countriesIn(doc.title + ' ' + (doc.querySelector('h1')?.textContent ?? '')),
+    ...ld,
+    description,
+    salary: ld?.salary ?? (salaryText ? { text: salaryText } : undefined),
+  } as JobPosting;
+}

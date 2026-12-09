@@ -1,0 +1,139 @@
+import type { FieldKind, ScannedField, ScannedOption } from './types';
+
+const KEY_ATTR = 'data-openapply-key';
+const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'search', 'range', 'color']);
+
+const clean = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
+
+function visible(el: Element) {
+  if ((el as HTMLInputElement).type === 'file') return !el.closest('[inert]'); // upload inputs are often hidden behind a styled button
+  if (el.closest('[aria-hidden="true"], [hidden], [inert]')) return false;
+  const r = el.getBoundingClientRect();
+  if (r.right < 0 || r.bottom < 0) return false; // off-screen honeypots
+  if (typeof el.checkVisibility === 'function') return el.checkVisibility({ visibilityProperty: true });
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    const st = getComputedStyle(n);
+    if (st.display === 'none' || st.visibility === 'hidden') return false;
+  }
+  return true;
+}
+
+function textOf(el: Element | null): string {
+  if (!el) return '';
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll('input, select, textarea, script, style, option').forEach((n) => n.remove());
+  return clean(copy.textContent);
+}
+
+function labelFor(el: HTMLElement): string {
+  const byIds = (ids: string | null) =>
+    clean(
+      (ids ?? '')
+        .split(/\s+/)
+        .map((id) => (id ? textOf(el.ownerDocument.getElementById(id)) : ''))
+        .join(' '),
+    );
+  const id = el.getAttribute('id');
+  const forLabel = id ? [...el.ownerDocument.querySelectorAll('label')].find((l) => l.htmlFor === id) ?? null : null;
+  return (
+    byIds(el.getAttribute('aria-labelledby')) ||
+    textOf(forLabel) ||
+    textOf(el.closest('label')) ||
+    clean(el.getAttribute('aria-label')) ||
+    clean(el.getAttribute('title')) ||
+    nearbyText(el)
+  );
+}
+
+/** Text immediately before the control, for forms that skip <label>. */
+function nearbyText(el: HTMLElement): string {
+  let node: Element | null = el;
+  for (let depth = 0; node && depth < 3; depth++, node = node.parentElement) {
+    let prev = node.previousElementSibling;
+    while (prev && !clean(prev.textContent)) prev = prev.previousElementSibling;
+    if (prev && !prev.querySelector('input, select, textarea')) return textOf(prev).slice(0, 200);
+  }
+  return '';
+}
+
+function groupLabel(el: HTMLElement): string {
+  const group = el.closest('fieldset, [role="radiogroup"], [role="group"]');
+  if (!group) return nearbyText(el.closest('label') ?? el) || labelFor(el);
+  const legend = group.querySelector(':scope > legend');
+  return textOf(legend) || clean(group.getAttribute('aria-label')) || clean(group.getAttribute('aria-labelledby') ? textOf(el.ownerDocument.getElementById(group.getAttribute('aria-labelledby')!)) : '') || nearbyText(group as HTMLElement);
+}
+
+function contextOf(el: HTMLElement): string {
+  const parts: string[] = [];
+  let node: Element | null = el.parentElement;
+  for (let depth = 0; node && depth < 10 && parts.length < 2; depth++, node = node.parentElement) {
+    const heading = node.querySelector(':scope > legend, :scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > [role="heading"]');
+    if (heading && !heading.contains(el)) parts.push(textOf(heading));
+  }
+  return parts.join(' | ').slice(0, 200);
+}
+
+function kindOf(el: HTMLElement): FieldKind | null {
+  if (el instanceof HTMLTextAreaElement) return 'textarea';
+  if (el instanceof HTMLSelectElement) return el.multiple ? 'multiselect' : 'select';
+  if (!(el instanceof HTMLInputElement)) return null;
+  const t = el.type.toLowerCase();
+  if (SKIP_TYPES.has(t)) return null;
+  if (['email', 'tel', 'url', 'number', 'date', 'month', 'radio', 'checkbox', 'file', 'password'].includes(t)) return t as FieldKind;
+  return 'text';
+}
+
+let counter = 0;
+const keyOf = (el: Element) => el.getAttribute(KEY_ATTR) ?? (el.setAttribute(KEY_ATTR, `oa${++counter}`), el.getAttribute(KEY_ATTR)!);
+
+const base = (el: HTMLElement) => ({
+  name: clean([el.getAttribute('name'), el.getAttribute('id')].filter(Boolean).join(' ')),
+  placeholder: clean(el.getAttribute('placeholder')),
+  autocomplete: clean(el.getAttribute('autocomplete')),
+  context: contextOf(el),
+  required: (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true',
+});
+
+/** Describe every visible, enabled form control in this document. */
+export function scan(doc: Document = document): ScannedField[] {
+  const fields: ScannedField[] = [];
+  const groups = new Map<string, HTMLInputElement[]>();
+  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea')].filter((el) => !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly && visible(el));
+
+  for (const el of els) {
+    const kind = kindOf(el);
+    if (!kind) continue;
+    if ((kind === 'radio' || kind === 'checkbox') && (el as HTMLInputElement).name) {
+      const g = `${kind}:${(el as HTMLInputElement).name}`;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g)!.push(el as HTMLInputElement);
+      if (groups.get(g)!.length > 1) continue; // emitted once, below
+    }
+    if (kind === 'select' || kind === 'multiselect') {
+      const s = el as HTMLSelectElement;
+      const options: ScannedOption[] = [...s.options].filter((o) => !o.disabled).map((o) => ({ value: o.value, label: clean(o.textContent) }));
+      fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options, value: kind === 'multiselect' ? [...s.selectedOptions].map((o) => o.value) : s.value });
+    } else {
+      fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options: [], value: kind === 'file' || kind === 'password' ? '' : kind === 'checkbox' ? ((el as HTMLInputElement).checked ? 'true' : '') : (el as HTMLInputElement).value });
+    }
+  }
+
+  // Radio groups and named checkbox groups become one field with options.
+  for (const [g, members] of groups) {
+    const kind = g.startsWith('radio') ? 'radio' : members.length > 1 ? 'checkboxGroup' : 'checkbox';
+    if (kind === 'checkbox') {
+      const f = fields.find((x) => x.key === keyOf(members[0]))!;
+      f.value = members[0].checked ? 'true' : '';
+      continue;
+    }
+    const f = fields.find((x) => x.key === keyOf(members[0]))!;
+    f.kind = kind;
+    f.label = groupLabel(members[0]);
+    f.options = members.map((m) => ({ value: keyOf(m), label: labelFor(m) || m.value }));
+    f.value = kind === 'radio' ? (members.find((m) => m.checked) ? keyOf(members.find((m) => m.checked)!) : '') : members.filter((m) => m.checked).map(keyOf);
+  }
+  return fields;
+}
+
+// Keys are generated by keyOf ("oa" + digits); anything else is rejected rather than escaped.
+export const elementFor = (key: string, doc: Document = document) => (/^oa\d+$/.test(key) ? doc.querySelector<HTMLElement>(`[${KEY_ATTR}="${key}"]`) : null);
