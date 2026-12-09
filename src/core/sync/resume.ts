@@ -16,7 +16,7 @@ export interface ResumeFacts {
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const PHONE = /\+?\d[\d\s().-]{6,18}\d/g;
+const PHONE = /\+?\(?\d[\d\s().-]{6,18}\d/g;
 const URL_RE = /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,;)]*)?/gi;
 const SECTION_HEADER = /^\s*(technical skills|skills|core skills|key skills|technologies|tech stack|tools(?: and technologies)?)\s*:?\s*$/i;
 const ANY_HEADER = /^\s*[A-Z][A-Za-z &/]{2,40}:?\s*$/;
@@ -56,7 +56,7 @@ export function parseResume(text: string): ResumeFacts {
   const phones = [...new Set((text.match(PHONE) ?? []).map((p) => p.trim()).filter((p) => p.replace(/\D/g, '').length >= 7 && p.replace(/\D/g, '').length <= 15 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(p)))];
   const links: ResumeFacts['links'] = {};
   for (const raw of text.match(URL_RE) ?? []) {
-    if (raw.includes('@')) continue;
+    if (raw.includes('@') || lookupSkill(raw)) continue; // "Next.js" is a skill, not a website
     const u = normalizeUrl(raw);
     const url = `https://${u}`;
     if (u.includes('linkedin.com/in/')) links.linkedin ??= url;
@@ -68,7 +68,7 @@ export function parseResume(text: string): ResumeFacts {
   const found = new Map<string, string>();
   for (const s of skillsSection(text)) found.set((lookupSkill(s)?.name ?? s).toLowerCase(), lookupSkill(s)?.name ?? s);
   // Dictionary scan, longest terms first, consuming matches so "React Native" is not also "React".
-  let rest = text;
+  let rest = text.replace(/\b(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+\/\S*/gi, ' '); // links: "github.com/ada" is not the skill GitHub
   for (const term of SKILL_TERMS) {
     const entry = lookupSkill(term)!;
     if (entry.category === 'soft') continue;
@@ -91,7 +91,6 @@ export function parseResume(text: string): ResumeFacts {
 export function resumeProposals(profile: Profile, facts: ResumeFacts, doc: { id: string; name: string }): Proposal[] {
   const source = { type: 'resume' as const, documentId: doc.id, name: doc.name };
   const out: (Proposal | null)[] = [];
-  for (const s of facts.skills) if (!findSkill(records(profile, 'skills'), s)) out.push(propose(profile, { path: 'skills', proposed: s, source, scope: 'global' }));
 
   const email = facts.emails[0];
   const saved = [profile.data.contact?.email, profile.data.contact?.altEmail].map((e) => String(e ?? '').toLowerCase());
@@ -126,5 +125,6 @@ export function resumeProposals(profile: Profile, facts: ResumeFacts, doc: { id:
       else for (const [k, v] of Object.entries(entry)) if (isEmpty(saved[k])) out.push(propose(profile, { path: `${section}.${k}`, recordId: saved.id, proposed: v, source, scope: 'global' }));
     }
   }
+  for (const s of facts.skills) if (!findSkill(records(profile, 'skills'), s)) out.push(propose(profile, { path: 'skills', proposed: s, source, scope: 'global' }));
   return out.filter((x): x is Proposal => !!x);
 }

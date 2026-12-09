@@ -83,3 +83,13 @@ describe('profile synchronization', () => {
     expect(mergeProposals(rejected, [again])).toHaveLength(1);
   });
 });
+
+describe('resume links and skills', () => {
+  it('does not read framework names as websites or profile links as skills', () => {
+    const facts = parseResume('Built with Next.js and Node.js\ngithub.com/someone | https://someone.dev');
+    expect(facts.links).toEqual({ github: 'https://github.com/someone', portfolio: 'https://someone.dev' });
+    expect(facts.skills).toEqual(expect.arrayContaining(['Next.js', 'Node.js']));
+    expect(facts.skills).not.toContain('GitHub');
+    expect(parseResume('Call (613) 555-0199').phones).toEqual(['(613) 555-0199']);
+  });
+});

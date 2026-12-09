@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { DOC_KINDS, deleteDocument, importDocument, loadBody, updateDocument, type DocumentMeta } from '../../core/documents/documents';
+import { extractText } from '../../core/documents/extract';
 import { fromB64 } from '../../core/vault/crypto';
 import { EmptyState, TagInput, cx, download, useConfirm, useToast } from '../../ui/components';
 import { useRecord } from '../../ui/hooks';
@@ -33,6 +34,14 @@ export function Documents({ onImported }: { onImported?: OnImported }) {
       }
     }
     setBusy(false);
+  };
+
+  // Reads the original file again, so resumes imported before an extraction improvement benefit too.
+  const compare = async (d: DocumentMeta) => {
+    const body = await loadBody(d.id);
+    if (!body) return;
+    const text = await extractText(new File([fromB64(body.data)], d.name, { type: d.mime })).catch(() => '');
+    onImported?.(d, text || body.text);
   };
 
   const showText = async (d: DocumentMeta) => {
@@ -122,7 +131,7 @@ export function Documents({ onImported }: { onImported?: OnImported }) {
                     Replace
                   </button>
                   {d.kind === 'resume' && onImported && (
-                    <button className="btn sm" onClick={async () => onImported(d, (await loadBody(d.id))?.text ?? '')}>
+                    <button className="btn sm" onClick={() => compare(d)}>
                       Compare with profile
                     </button>
                   )}
