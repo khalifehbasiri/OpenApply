@@ -4,7 +4,8 @@ import type { FillRow } from '../autofill/resolve';
 import { emptyProfile, setValue } from '../profile/model';
 import { recognize } from '../recognition/recognize';
 import { emptyKB } from './kb';
-import { addMapping, classifyEdits, exportTraining } from './learn';
+import { getField } from '../registry/fields';
+import { addMapping, classifyEdits, exportTraining, fromDisplay } from './learn';
 
 const field = (key: string, label: string, extra: Partial<ScannedField> = {}): ScannedField => ({ key, kind: 'text', label, name: '', placeholder: '', autocomplete: '', context: '', options: [], required: false, value: '', ...extra });
 
@@ -49,6 +50,40 @@ describe('classifies edits', () => {
   it('ignores untouched fields', () => {
     const f = field('oa7', 'First name');
     expect(classifyEdits([rowFor(f)], [{ ...f, value: 'Augusta' }], new Map([['oa7', 'Augusta']]), p)).toEqual([]);
+  });
+});
+
+describe('learns from what the user filled in', () => {
+  const p = profile();
+  const yesNo = [{ value: '', label: 'Select…' }, { value: '1', label: 'Yes' }, { value: '0', label: 'No' }];
+
+  it('turns a dropdown pick into the value the profile stores', () => {
+    const f = field('oa20', 'Available for full time work?', { kind: 'select', options: yesNo });
+    const [s] = classifyEdits([rowFor(f, { status: 'empty', selected: false })], [{ ...f, value: '0' }], new Map(), p);
+    expect(s).toMatchObject({ kind: 'missingValue', fieldId: 'availability.fullTime', after: 'No' });
+    expect(fromDisplay(getField('availability.fullTime')!, s.after)).toBe('NO');
+  });
+
+  it('does not take a yes or no for a mapping hint', () => {
+    const q = setValue(p, 'availability.fullTime', 'YES');
+    const f = field('oa21', 'Do you enjoy puzzles?', { kind: 'select', options: yesNo });
+    const [s] = classifyEdits([rowFor(f)], [{ ...f, value: '1' }], new Map(), q);
+    expect(s.suggestedTarget).toBeUndefined();
+  });
+
+  it('skips what the profile already says, and keeps answers that do not fit a field', () => {
+    const f = field('oa22', 'First name');
+    expect(classifyEdits([rowFor(f, { status: 'confirm', selected: false, display: 'Augusta' })], [{ ...f, value: 'Augusta' }], new Map(), p)).toEqual([]);
+    const fullTime = field('oa23', 'Available for full time work?', { kind: 'select', options: [...yesNo, { value: '2', label: 'Part time only' }] });
+    const [s] = classifyEdits([rowFor(fullTime, { status: 'empty', selected: false })], [{ ...fullTime, value: '2' }], new Map(), p);
+    expect(s.kind).toBe('applicationAnswer');
+  });
+
+  it('reads page values back into stored ones', () => {
+    expect(fromDisplay(getField('address.country')!, 'Canada')).toBe('CA');
+    expect(fromDisplay(getField('compensation.expected')!, '$150,000')).toBe(150000);
+    expect(fromDisplay(getField('compensation.expected')!, 'Negotiable')).toBeUndefined();
+    expect(fromDisplay(getField('personal.legalFirstName')!, 'Augusta')).toBe('Augusta');
   });
 });
 

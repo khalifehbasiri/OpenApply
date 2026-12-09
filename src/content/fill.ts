@@ -87,7 +87,7 @@ async function fillCombobox(el: HTMLInputElement, answers: string[], key: string
         opt.click();
         await sleep(50);
         el.blur();
-        return { key, ok: true };
+        return { key, ok: true, value: opt.textContent?.trim() };
       }
     }
   }

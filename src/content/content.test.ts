@@ -162,6 +162,7 @@ describe('searchable dropdowns', () => {
     ]);
     expect(res.map((r) => r.ok)).toEqual([true, true]);
     expect(place.chosen.textContent).toBe('Ottawa, Ontario, Canada');
+    expect(res[0].value).toBe('Ottawa, Ontario, Canada'); // what the panel records as filled, so learning sees no edit
     expect(sponsor.chosen.textContent).toBe('No');
     expect(scan().find((f) => f.label === 'sponsor')!.value).toBe('No'); // a picked option counts as filled
   });

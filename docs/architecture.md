@@ -81,7 +81,7 @@ This keeps the profile out of the web page: a site only ever receives the values
 
 ## Learning flow
 
-After a fill, the user can edit the page and press **Learn from my edits**. The panel rescans and classifies each changed field:
+After a scan, the user can fill or edit the page and press **Learn from my inputs**. The panel rescans and classifies each field the user changed or filled, including dropdown choices and fields that appeared after the scan. Values the profile already holds are skipped, and a page value is turned back into the stored form ("No" to NO, "Canada" to CA) before it is proposed; one that does not fit the field ("Part time only" for a yes/no field) is saved with the application instead. Yes/no answers are never used as a hint for which field a question is:
 
 | Observation | Classified as | Result |
 | --- | --- | --- |

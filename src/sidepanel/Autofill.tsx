@@ -3,7 +3,7 @@ import type { ScannedField } from '../content/types';
 import { findApplication, intentOf, upsertApplication } from '../core/applications';
 import { resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
 import { loadBody } from '../core/documents/documents';
-import { addFormatRule, addMapping, classifyEdits, displayValue, type EditSuggestion } from '../core/learning/learn';
+import { addFormatRule, addMapping, classifyEdits, displayValue, fromDisplay, type EditSuggestion } from '../core/learning/learn';
 import { newId, now, records } from '../core/profile/model';
 import { salaryLabel } from '../core/job/insights';
 import { recognize } from '../core/recognition/recognize';
@@ -106,7 +106,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
     }
     const results = await fillTab(tabId, items);
     const ok = results.filter((x) => x.ok);
-    setFilled((m) => new Map([...m, ...ok.map((o) => [o.key, all.find((r) => r.field.key === o.key)?.display ?? ''] as [string, string])]));
+    setFilled((m) => new Map([...m, ...ok.map((o) => [o.key, o.value ?? all.find((r) => r.field.key === o.key)?.display ?? ''] as [string, string])]));
     setFailures((f) => ({ ...f, ...Object.fromEntries(results.filter((x) => !x.ok).map((x) => [x.key, x.reason ?? 'Failed'])) }));
     setOverrides((o) => ({ ...o, ...Object.fromEntries(ok.map((x) => [x.key, false])) }));
     toast(`Filled ${ok.length} field${ok.length === 1 ? '' : 's'}${results.length > ok.length ? `, ${results.length - ok.length} failed` : ''}. Review the page before submitting.`);
@@ -132,7 +132,10 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
   const learn = () =>
     run(async () => {
       if (!tabId) return;
-      setSuggestions(classifyEdits(rows, await scanTab(tabId), filled, p.profile.data));
+      const after = await scanTab(tabId);
+      // Questions that appeared after the scan (a choice can reveal more) are learned from too.
+      const fresh = resolveRows(after.filter((f) => !rows.some((r) => r.field.key === f.key)));
+      setSuggestions(classifyEdits([...rows, ...fresh], after, filled, p.profile.data));
     });
 
   const saveMapping = async (field: ScannedField, target: string, scope: Scope) => {
@@ -161,7 +164,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
       const def = getField(s.fieldId!)!;
       const occurrence = rows.filter((r) => r.match.target === s.fieldId).findIndex((r) => r.field.key === s.key);
       const recordId = getSection(def.section)?.list ? records(p.profile.data, def.section)[Math.max(0, occurrence)]?.id : undefined;
-      const prop = propose(p.profile.data, { path: def.id, recordId, proposed: def.type === 'number' ? Number(s.after) : s.after, source: { type: 'application', url: p.tab?.url }, scope: 'global' });
+      const prop = propose(p.profile.data, { path: def.id, recordId, proposed: fromDisplay(def, s.after) ?? s.after, source: { type: 'application', url: p.tab?.url }, scope: 'global' });
       if (!prop) return toast('Nothing to update for this field', true);
       await p.proposals.save(mergeProposals(p.proposals.data, [prop]));
       toast('Added to profile updates. Review it in the dashboard.');
@@ -215,7 +218,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
               <button className="btn sm" onClick={onReview}>
                 Review fields
               </button>
-              {p.settings.learnFromCorrections && filled.size > 0 && (
+              {p.settings.learnFromCorrections && (
                 <button
                   className="btn ghost sm"
                   onClick={() => {
@@ -224,7 +227,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
                   }}
                   disabled={busy}
                 >
-                  Learn from my edits
+                  Learn from my inputs
                 </button>
               )}
             </div>
@@ -353,9 +356,9 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
           <button className="btn primary" onClick={fill} disabled={busy || selected.length === 0}>
             Fill {selected.length} selected
           </button>
-          {p.settings.learnFromCorrections && filled.size > 0 && (
+          {p.settings.learnFromCorrections && (
             <button className="btn" onClick={learn} disabled={busy}>
-              Learn from my edits
+              Learn from my inputs
             </button>
           )}
         </div>

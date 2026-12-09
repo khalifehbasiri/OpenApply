@@ -5,7 +5,7 @@ import { extractJob } from './job';
 import { openEditor, togglePanel } from './overlay';
 import { scan } from './scan';
 
-const VERSION = 4;
+const VERSION = 5;
 const g = globalThis as { __openapply?: { version: number } };
 // Re-injection after an extension update replaces an older API left in the page's isolated world.
 if (g.__openapply?.version !== VERSION)

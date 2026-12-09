@@ -62,7 +62,7 @@ The whole flow can be rehearsed without loading the extension: `npm run dev`, th
 2. Create a vault, fill the profile, reload, unlock.
 3. Open a Greenhouse or Lever posting: the floating OpenApply button appears on the right edge. Click it to dock the panel in the page, then press **Autofill**: confident fields are filled, the rest are counted as "to review".
 4. Open **Review fields**, select the remaining fields you want, fill them.
-5. Change a value on the page, press **Learn from my edits**, accept a proposal under **Profile updates**, then revert it.
+5. Change a value on the page, press **Learn from my inputs**, accept a proposal under **Profile updates**, then revert it.
 6. Map an unknown field in Training Mode, reload the page, autofill again: it is recognized.
 7. Build a prompt for an open-ended question under **Answer questions**, paste an answer back, fill it.
 8. Open **Your autofill information**: the editor opens as a modal over the page. Clicking the backdrop or pressing Escape closes it, and asks first if there are unsaved changes. On a `chrome://` page it opens as a window instead.
