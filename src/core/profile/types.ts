@@ -15,6 +15,8 @@ export interface Provenance {
   updatedAt: string;
   confirmedAt?: string;
   documentId?: string;
+  /** Record fields to check after a resume import (guessed or not found); cleared when edited or confirmed. */
+  review?: string[];
 }
 
 export interface Profile {

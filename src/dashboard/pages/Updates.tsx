@@ -1,49 +1,75 @@
 import { useState } from 'react';
 import type { DocumentMeta } from '../../core/documents/documents';
-import { isEmpty, now, records, recordTitle } from '../../core/profile/model';
+import { asBullets, isEmpty, now, records, recordTitle, reviewCount } from '../../core/profile/model';
 import type { Value } from '../../core/profile/types';
-import { getField } from '../../core/registry/fields';
-import { applyProposal, mergeProposals, revertProposal, type Proposal } from '../../core/sync/proposals';
+import { fieldsOf, getField, type FieldDef } from '../../core/registry/fields';
+import { applyProposals, mergeProposals, revertProposal, type Proposal } from '../../core/sync/proposals';
 import { parseResume, resumeProposals } from '../../core/sync/resume';
-import { EmptyState, useToast } from '../../ui/components';
+import { EmptyState, isWide, useToast } from '../../ui/components';
 import { useRecord, useSettings } from '../../ui/hooks';
 import { useProfile } from '../profile-context';
 import { Documents } from './Documents';
 
-const show = (v: Value | undefined) => (isEmpty(v) ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v));
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const show = (v: Value | undefined, f?: FieldDef) => {
+  if (isEmpty(v)) return '';
+  if (f?.type === 'bullets') return asBullets(v).map((b) => `• ${b}`).join('\n');
+  if (f?.type === 'month' && typeof v === 'string' && /^\d{4}-\d{2}$/.test(v)) return `${MONTH_NAMES[Number(v.slice(5)) - 1]} ${v.slice(0, 4)}`;
+  return Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
+};
 const sourceLabel = (p: Proposal) => (p.source.type === 'resume' ? `Resume: ${p.source.name ?? 'document'}` : `Application${p.source.url ? ` at ${new URL(p.source.url).host}` : ''}`);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Resume documents propose profile updates on import (when sync is on) or on demand. */
+/** Resumes fill empty fields on import (when sync is on) or on demand; anything else waits for review. */
 export function DocumentsWithSync() {
-  const { saved } = useProfile();
+  const { saved, commit, dirty } = useProfile();
   const { settings } = useSettings();
   const proposals = useRecord<Proposal[]>('proposals', []);
   const toast = useToast();
-  const onImported = async (meta: DocumentMeta, text: string, auto?: boolean) => {
-    if (auto && !(settings.resumeSync && settings.suggestProfileUpdates)) return;
-    const incoming = resumeProposals(saved, parseResume(text), meta);
-    const next = mergeProposals(proposals.data, incoming);
-    const added = next.length - proposals.data.length;
-    await proposals.save(next);
-    toast(added ? `${added} profile update${added > 1 ? 's' : ''} suggested from ${meta.name}. Review them under Profile updates.` : `${meta.name} matches your profile.`);
+  const onImported = async (meta: DocumentMeta, text: string, onImport?: boolean) => {
+    if (onImport && !(settings.resumeSync && settings.suggestProfileUpdates)) return;
+    const merged = mergeProposals(proposals.data, resumeProposals(saved, parseResume(text), meta));
+    const fresh = merged.slice(0, merged.length - proposals.data.length);
+    // With unsaved edits open, saving now would overwrite them, so everything waits for review.
+    const { profile, done } = applyProposals(saved, dirty ? [] : fresh.filter((p) => p.auto));
+    const saveCount = [...done.values()].filter((p) => p.status === 'applied').length;
+    if (saveCount) await commit(profile);
+    await proposals.save(merged.map((p) => done.get(p.id) ?? p));
+    const flagged = reviewCount(profile) - reviewCount(saved);
+    const review = fresh.length - done.size;
+    const parts = [
+      saveCount && `Saved ${plural(saveCount, 'detail')} from ${meta.name}`,
+      flagged > 0 && `${plural(flagged, 'field')} marked in red to check`,
+      review && `${plural(review, 'update')} to review under Profile updates`,
+    ].filter(Boolean);
+    toast(parts.length ? `${parts.join('. ')}.` : `${meta.name} matches your profile.`);
   };
   return <Documents onImported={onImported} />;
 }
 
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const month = (v: Value) => (typeof v === 'string' && /^\d{4}-\d{2}$/.test(v) ? `${MONTH_NAMES[Number(v.slice(5)) - 1]} ${v.slice(0, 4)}` : '');
-
-/** A job or degree found in a resume, shown the way it reads on the resume. */
+/** A job or degree found in a resume, one labeled field each, bullets as a list. */
 function RecordPreview({ section, record }: { section: string; record: Record<string, Value> }) {
-  const when = [month(record.start), record.current && section === 'work' ? 'Present' : month(record.end)].filter(Boolean).join(' – ');
-  const details = [when, record.location, record.employmentType, record.status, record.gpa && `GPA ${record.gpa}`].filter(Boolean).join(' · ');
-  const text = [record.description, record.coursework && `Coursework: ${record.coursework}`].filter(Boolean).join('\n');
   return (
-    <div className="record-preview">
-      <strong>{recordTitle(section, { id: '', ...record })}</strong>
-      {details && <div className="muted small">{details}</div>}
-      {text && <div className="small clamp">{String(text)}</div>}
-    </div>
+    <dl className="record-preview">
+      {fieldsOf(section)
+        .filter((f) => !isEmpty(record[f.key]))
+        .map((f) => (
+          <div key={f.key} className={isWide(f) ? 'wide' : undefined}>
+            <dt>{f.label}</dt>
+            <dd>
+              {f.type === 'bullets' ? (
+                <ul>
+                  {asBullets(record[f.key]).map((b, i) => (
+                    <li key={i}>{b}</li>
+                  ))}
+                </ul>
+              ) : (
+                show(record[f.key], f)
+              )}
+            </dd>
+          </div>
+        ))}
+    </dl>
   );
 }
 
@@ -52,11 +78,11 @@ function Diff({ label, before, after }: { label: string; before: string; after: 
     <div className="diff">
       <div className="old">
         <div className="faint small">Current {label.toLowerCase()}</div>
-        <div className={before ? '' : 'faint'}>{before || 'Empty'}</div>
+        <div className={before ? 'pre-line' : 'faint'}>{before || 'Empty'}</div>
       </div>
       <div className="new">
         <div className="faint small">Proposed</div>
-        <div>{after}</div>
+        <div className="pre-line">{after}</div>
       </div>
     </div>
   );
@@ -82,17 +108,7 @@ export function Updates() {
 
   const accept = async (list: Proposal[]) => {
     if (!guard() || !list.length) return;
-    let profile = saved;
-    const done = new Map<string, Proposal>();
-    for (const prop of list) {
-      try {
-        const r = applyProposal(profile, prop);
-        profile = r.profile;
-        done.set(prop.id, r.proposal);
-      } catch {
-        done.set(prop.id, { ...prop, status: 'rejected', resolvedAt: now() }); // its record was deleted
-      }
-    }
+    const { profile, done } = applyProposals(saved, list);
     await commit(profile);
     await save(proposals.map((p) => done.get(p.id) ?? p));
     setPicked(new Set());
@@ -157,7 +173,7 @@ export function Updates() {
                 ) : p.path === 'skills' ? (
                   <div>{show(p.proposed)}</div>
                 ) : (
-                  <Diff label={p.label} before={show(p.previous)} after={show(p.proposed)} />
+                  <Diff label={p.label} before={show(p.previous, getField(p.path))} after={show(p.proposed, getField(p.path))} />
                 )}
               </div>
               <div className="row">
@@ -180,7 +196,7 @@ export function Updates() {
           {history.map((p) => (
             <div key={p.id} className="row between history-row">
               <span className="grow small">
-                <strong>{p.label}</strong> {show(p.proposed)} <span className="faint">· {sourceLabel(p)}</span>
+                <strong>{p.label}</strong> {show(p.proposed, getField(p.path))} <span className="faint">· {sourceLabel(p)}{p.auto ? ' · saved automatically' : ''}</span>
               </span>
               <span className={`badge ${p.status === 'applied' ? 'success' : ''}`}>{p.status}</span>
               {p.status === 'applied' && (

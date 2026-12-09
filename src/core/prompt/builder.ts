@@ -1,4 +1,4 @@
-import { isEmpty, recordTitle, records, valueOf } from '../profile/model';
+import { asBullets, isEmpty, recordTitle, records, valueOf } from '../profile/model';
 import type { Profile, Rec, Value } from '../profile/types';
 import { PROMPT_REDACT_SECTIONS, profileStrings, redact } from '../privacy';
 import { normalize } from '../recognition/text';
@@ -24,7 +24,7 @@ const promptFields = (section: string): FieldDef[] => FIELDS.filter((f) => f.sec
 function describeRecord(section: string, r: Rec): string {
   const lines = promptFields(section)
     .filter((f) => !isEmpty(r[f.key]) && !(getSection(section)?.titleKeys ?? []).includes(f.key))
-    .map((f) => `  ${f.label}: ${show(r[f.key])}`);
+    .map((f) => `  ${f.label}: ${f.type === 'bullets' ? asBullets(r[f.key]).map((b) => `\n    - ${b}`).join('') : show(r[f.key])}`);
   return [`- ${recordTitle(section, r)}`, ...lines].join('\n');
 }
 

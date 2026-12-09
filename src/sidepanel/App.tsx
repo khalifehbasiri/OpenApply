@@ -4,8 +4,9 @@ import type { Application, SavedAnswer } from '../core/applications';
 import type { JobContext } from '../core/autofill/resolve';
 import type { DocumentMeta } from '../core/documents/documents';
 import { emptyKB, type KB } from '../core/learning/kb';
-import { completion, emptyProfile, upgradeProfile } from '../core/profile/model';
+import { completion, emptyProfile, reviewCount, upgradeProfile } from '../core/profile/model';
 import type { Profile } from '../core/profile/types';
+import { getSection } from '../core/registry/fields';
 import type { Proposal } from '../core/sync/proposals';
 import { lock } from '../core/vault/vault';
 import { AppProviders, Brand } from '../ui/components';
@@ -22,12 +23,12 @@ import { openDashboard, openEditor } from './windows';
 type View = 'home' | 'review' | 'prompt';
 const TITLES: Record<Exclude<View, 'home'>, string> = { review: 'Review fields', prompt: 'Answer questions' };
 
-function Row({ title, sub, onClick }: { title: string; sub: string; onClick: () => void }) {
+function Row({ title, sub, onClick, warn }: { title: string; sub: string; onClick: () => void; warn?: boolean }) {
   return (
     <button className="list-row" onClick={onClick}>
       <span className="grow">
         <strong>{title}</strong>
-        <span className="sub">{sub}</span>
+        <span className={warn ? 'sub warn' : 'sub'}>{sub}</span>
       </span>
       <span aria-hidden className="chev">
         ›
@@ -98,6 +99,8 @@ function Panel() {
     [host, jobCountry, job],
   );
   const pending = proposals.data.filter((x) => x.status === 'pending').length;
+  const toCheck = reviewCount(profile.data);
+  const flaggedSection = Object.keys(profile.data.lists).find((s) => reviewCount(profile.data, [s]) > 0);
 
   const data: PanelData = { tab, host, job, jobContext, jobCountry, setJobCountry, settings, profile, kb, docs: docs.data, answers, applications, proposals, questions, setQuestions };
 
@@ -133,7 +136,12 @@ function Panel() {
           </div>
           {view === 'home' && (
             <nav className="card list-card" aria-label="Your information">
-              <Row title="Your autofill information" sub={`Profile ${completion(profile.data).percent}% complete`} onClick={() => openEditor('#/personal')} />
+              <Row
+                title="Your autofill information"
+                sub={toCheck ? `${toCheck} imported field${toCheck > 1 ? 's' : ''} to check` : `Profile ${completion(profile.data).percent}% complete`}
+                warn={toCheck > 0}
+                onClick={() => openEditor(`#/${flaggedSection ? (getSection(flaggedSection)?.page ?? flaggedSection) : 'personal'}`)}
+              />
               <Row title="Resume" sub={resume?.name ?? 'No resume yet: add one'} onClick={() => openEditor('#/documents')} />
               <Row title="Cover letter" sub={cover?.name ?? 'None'} onClick={() => openEditor('#/documents')} />
               <Row title="Answer questions with your AI" sub={questions.length ? `${questions.length} open-ended question${questions.length > 1 ? 's' : ''} on this page` : 'Build a private prompt for any AI'} onClick={() => setView('prompt')} />

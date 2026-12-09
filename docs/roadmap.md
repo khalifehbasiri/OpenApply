@@ -17,7 +17,7 @@ The developer alpha should be usable on real applications as early as possible. 
 | 11 | Basic autofill | Done: one-click fill of confident fields, review list for the rest |
 | 12 | Real-world developer testing | **Next**: Greenhouse, Lever, Ashby, Workday, iCIMS, SmartRecruiters |
 | 13 | Profile synchronization and change proposals | Done: proposals from resumes and form edits, bulk review, revert history |
-| 14 | Resume management and parsing | Partial: PDF, DOCX and text extraction; contact, links and skills are proposed. Employment and education history are not parsed yet |
+| 14 | Resume management and parsing | Done: PDF, DOCX and text extraction; name, contact, links, skills, jobs and degrees; first import fills empty fields, guessed fields flagged for review |
 | 15 | Expanded Experience Bank | Done (basic): projects and stories ranked into prompts |
 | 16 | Prompt Builder and Answer Importer | Done |
 | 17 | Advanced component automation | Planned: custom JavaScript comboboxes (react-select, Workday widgets), date pickers, typeahead locations |

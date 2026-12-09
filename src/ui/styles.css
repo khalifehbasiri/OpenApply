@@ -164,6 +164,17 @@ details.record > summary { list-style: none; cursor: pointer; padding: 12px 16px
 details.record > summary::-webkit-details-marker { display: none; }
 details.record > summary::before { content: '▸'; color: var(--faint); transition: transform 0.12s; }
 details.record[open] > summary::before { transform: rotate(90deg); }
+details.record.flagged { border-color: var(--danger); }
+.field.flagged .input, .field.flagged .chips, .field.flagged .tag-input { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.field.flagged > label { color: var(--danger); }
+.flag-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--danger-weak); color: var(--danger); font-size: 12px; }
+.flag-note a { color: inherit; font-weight: 600; }
+.flag-note .btn { color: var(--danger); padding: 2px 8px; }
+.bullets { display: grid; gap: 6px; }
+.bullet-row { display: grid; grid-template-columns: 12px 1fr auto; gap: 6px; align-items: start; }
+.bullet-row .bullet-dot { padding-top: 9px; color: var(--faint); }
+.bullet-row textarea { resize: vertical; min-height: 36px; }
+.bullets .add-bullet { justify-self: start; }
 details.record > .record-body { padding: 4px 16px 16px; border-top: 1px solid var(--border); padding-top: 14px; }
 
 /* Empty state */

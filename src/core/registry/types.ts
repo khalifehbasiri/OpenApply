@@ -17,6 +17,7 @@ export type FieldType =
   | 'currency' // ISO 4217
   | 'timezone' // IANA
   | 'list' // free list of strings
+  | 'bullets' // ordered bullet points, one string each (a job's description)
   | 'file'; // an uploaded document, resolved from the document library
 
 export type Sensitivity = 'professional' | 'personal' | 'contact' | 'sensitive';

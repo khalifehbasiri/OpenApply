@@ -7,6 +7,7 @@
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item.active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
 .nav-item .count { margin-left: auto; }
+.nav-item .nav-count { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .search-results { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; }
 .search-results a { padding: 6px 10px; border-radius: 7px; text-decoration: none; color: var(--text); font-size: 13px; }
 .search-results a:hover, .search-results a:focus { background: var(--surface-2); }
@@ -43,8 +44,12 @@
 
 .proposal { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .proposal input[type='checkbox'] { margin-top: 3px; accent-color: var(--accent); }
-.record-preview { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2, transparent); }
-.record-preview .clamp { white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+.record-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.record-preview .wide { grid-column: 1 / -1; }
+.record-preview dt { font-size: 11.5px; color: var(--faint); }
+.record-preview dd { margin: 0; font-size: 13px; }
+.record-preview ul { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.pre-line { white-space: pre-line; }
 .history-row { padding: 6px 0; border-top: 1px solid var(--border); gap: 10px; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--border); }

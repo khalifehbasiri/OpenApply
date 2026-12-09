@@ -44,16 +44,48 @@ export function setValue(p: Profile, fieldId: string, value: Value, recordId?: s
   } else {
     (next.data[f.section] ??= {})[f.key] = value;
   }
-  stamp(next, recordId ? `${f.section}:${recordId}` : fieldId, source, documentId);
+  const key = recordId ? `${f.section}:${recordId}` : fieldId;
+  stamp(next, key, source, documentId);
+  if (source === 'manual') unflag(next, key, f.key);
   return next;
 }
 
 export function stamp(p: Profile, key: string, source: ProvenanceSource, documentId?: string) {
   const t = now();
   const prev = p.provenance[key];
-  p.provenance[key] = { source, addedAt: prev?.addedAt ?? t, updatedAt: t, confirmedAt: source === 'manual' ? t : prev?.confirmedAt, documentId: documentId ?? prev?.documentId };
+  p.provenance[key] = { source, addedAt: prev?.addedAt ?? t, updatedAt: t, confirmedAt: source === 'manual' ? t : prev?.confirmedAt, documentId: documentId ?? prev?.documentId, review: prev?.review };
   p.updatedAt = t;
 }
+
+const unflag = (p: Profile, key: string, field: string) => {
+  const prov = p.provenance[key];
+  if (prov?.review) prov.review = prov.review.filter((k) => k !== field);
+};
+
+/** The user checked a flagged field and it is right. */
+export function confirmField(p: Profile, section: string, recordId: string, field: string): Profile {
+  const next = structuredClone(p);
+  unflag(next, `${section}:${recordId}`, field);
+  return next;
+}
+
+/** Why each flagged field of a record needs a look; empty when nothing does. */
+export function reviewNotes(p: Profile, section: string, r: Rec): Record<string, string> {
+  return Object.fromEntries(
+    (p.provenance[`${section}:${r.id}`]?.review ?? []).map((k) => [
+      k,
+      isEmpty(r[k]) ? 'Not found on your resume. Add it if applications ask for it.' : k === 'start' || k === 'end' ? 'Only the year is on your resume: check the month.' : 'Read from your resume: check it is right.',
+    ]),
+  );
+}
+
+/** Flagged fields across records, optionally only in some sections. */
+export const reviewCount = (p: Profile, sections = Object.keys(p.lists)) =>
+  sections.reduce((n, s) => n + records(p, s).reduce((m, r) => m + Object.keys(reviewNotes(p, s, r)).length, 0), 0);
+
+/** Bullet points from a stored value; older profiles kept them as one text with a line per bullet. */
+export const asBullets = (v: Value): string[] =>
+  (Array.isArray(v) ? v.map(String) : String(v ?? '').split('\n')).map((b) => b.replace(/^\s*[-–•*]\s*/, '').trim()).filter(Boolean);
 
 export function recordTitle(section: string, r: Rec): string {
   const keys = getSection(section)?.titleKeys ?? [];

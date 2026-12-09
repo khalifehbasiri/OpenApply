@@ -89,7 +89,7 @@ const sameDigits = (a: string, b: string) => {
 function valueIndex(profile: Profile) {
   const idx = new Map<string, string[]>();
   for (const f of FIELDS) {
-    if (['list', 'file', 'longtext'].includes(f.type)) continue;
+    if (['list', 'bullets', 'file', 'longtext'].includes(f.type)) continue;
     const v: Value = valueOf(profile, f.id, 0);
     if (v == null || v === '' || Array.isArray(v)) continue;
     const k = comparable(String(v));

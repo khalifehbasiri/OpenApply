@@ -30,7 +30,7 @@
 | T5 | Sensitive data sent to an AI provider | Prompt context is built from an allow-list derived from registry policies. Sensitive, contact, address, reference and credential data are excluded and cannot be toggled in. The full prompt is shown before copying. |
 | T6 | Personal data leaking into the shared knowledge base | Global KB is read-only code. Training export only contains sanitized labels/names/types and field ids; profile values, emails, phones and URLs are stripped and the export is tested for leaks. |
 | T7 | Unwanted actions on the user's behalf | No code path submits forms, clicks buttons, accepts terms or creates accounts. No setting can enable it. |
-| T8 | Profile corruption from a tailored resume or a one-off answer | Sync only *proposes*; missing items never delete; context-dependent answers are saved per application; every applied change records the previous value and can be reverted. |
+| T8 | Profile corruption from a tailored resume or a one-off answer | Sync only *proposes*, except that a resume may fill fields that are still empty (listed in history, revertible); missing items never delete; context-dependent answers are saved per application; every applied change records the previous value and can be reverted. |
 | T9 | Forgotten passphrase | No recovery by design (no server). Users are warned at setup; encrypted backups can be restored with the same passphrase. |
 | T10 | Supply chain | Two runtime dependencies (React, pdfjs-dist), locked in `package-lock.json`. No remote code; extension CSP blocks it. |
 | T11 | XSS in extension pages from imported data | React escapes all rendered text; no `dangerouslySetInnerHTML`. Job descriptions are converted to plain text before display. |
