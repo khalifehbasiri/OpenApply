@@ -7,9 +7,9 @@ import { looksLikeJobPage } from './detect';
 const CSS = `
 :host { all: initial; position: fixed; right: 0; top: 32%; z-index: 2147483646; font: 600 12px system-ui, sans-serif; }
 .tab { display: grid; place-items: center; width: 50px; height: 46px; padding: 0 0 0 4px; border: 0; border-radius: 23px 0 0 23px; cursor: pointer;
-  background: linear-gradient(135deg, #c4532f, #93301b); box-shadow: 0 6px 22px rgba(70, 25, 10, 0.3); transform: translateX(8px); transition: transform 0.15s; }
+  background: linear-gradient(135deg, #3a7350, #234a31); box-shadow: 0 6px 22px rgba(15, 40, 25, 0.3); transform: translateX(8px); transition: transform 0.15s; }
 .tab:hover, .tab:focus-visible { transform: translateX(0); outline: none; }
-.tab:focus-visible { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #b03a22; }
+.tab:focus-visible { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #2d5a3d; }
 .mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(255, 255, 255, 0.18); color: #fff; font-size: 15px; font-weight: 800; }
 .hide { position: absolute; top: -9px; left: -7px; width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
   background: #fff; color: #555; font-size: 12px; line-height: 18px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); opacity: 0; transition: opacity 0.15s; }
