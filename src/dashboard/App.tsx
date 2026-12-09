@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FIELDS, getSection } from '../core/registry/fields';
 import { lock } from '../core/vault/vault';
-import { AppProviders, Brand, cx, useToast } from '../ui/components';
+import { AppProviders, Brand, Switch, cx, useConfirm, useToast } from '../ui/components';
 import { useAppChrome, useSettings, useVaultStatus } from '../ui/hooks';
 import { LockScreen } from '../ui/LockScreen';
 import { Documents } from './pages/Documents';
@@ -51,12 +51,18 @@ const NAV: [string, string[]][] = [
   ['Settings', ['registration']],
 ];
 
+/** Pages shown in the compact editor window the side panel opens ("Your autofill information"). */
+const EDITOR_NAV = ['personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references', 'workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional', 'documents', 'registration'];
+const isEditor = new URLSearchParams(location.search).get('mode') === 'editor';
+/** Set once the user confirmed closing, so the unsaved-changes guard does not ask twice. */
+let closing = false;
+
 const pageOfSection = (id: string) => getSection(id)?.page ?? id;
 
-function useRoute() {
+function useRoute(fallback = 'overview') {
   const parse = () => {
     const [page, query] = location.hash.replace(/^#\/?/, '').split('?');
-    return { page: PAGES[page] ? page : 'overview', focus: new URLSearchParams(query).get('focus') };
+    return { page: PAGES[page] ? page : fallback, focus: new URLSearchParams(query).get('focus') };
   };
   const [route, setRoute] = useState(parse);
   useEffect(() => {
@@ -100,12 +106,13 @@ function SettingsSearch() {
   );
 }
 
-function Shell() {
-  const { page, focus } = useRoute();
+/** Title, deep-link focus, save action and an unsaved-changes guard shared by both layouts. */
+function usePage(fallback?: string) {
+  const { page, focus } = useRoute(fallback);
   const current = PAGES[page];
-  const { dirty, save, discard, errors } = useProfile();
+  const profile = useProfile();
   const toast = useToast();
-  const errorCount = Object.keys(errors).length;
+  const errorCount = Object.keys(profile.errors).length;
 
   useEffect(() => {
     document.title = `${current.title} · OpenApply`;
@@ -117,7 +124,75 @@ function Shell() {
     el?.classList.add('flash');
   }, [page, focus, current.title]);
 
-  const onSave = async () => (await save()) ? toast('Saved to your encrypted vault') : toast(`Fix ${errorCount} field${errorCount > 1 ? 's' : ''} first`, true);
+  useEffect(() => {
+    if (!profile.dirty) return;
+    const warn = (e: BeforeUnloadEvent) => !closing && e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [profile.dirty]);
+
+  const onSave = async () => ((await profile.save()) ? toast('Saved to your encrypted vault') : toast(`Fix ${errorCount} field${errorCount > 1 ? 's' : ''} first`, true));
+  return { page, current, errorCount, onSave, ...profile };
+}
+
+function Editor() {
+  const { page, current, dirty, discard, errorCount, onSave } = usePage('personal');
+  const { settings, update } = useSettings();
+  const confirm = useConfirm();
+  const close = async () => {
+    if (dirty && !(await confirm({ title: 'Close without saving?', body: 'Your unsaved changes will be lost.', confirm: 'Discard and close', danger: true }))) return;
+    closing = true;
+    window.close();
+  };
+
+  return (
+    <div className="editor">
+      <header className="editor-head">
+        <Brand />
+        <h1 className="grow">Your autofill information</h1>
+        <button className="btn ghost sm" onClick={close} aria-label="Close">
+          ✕
+        </button>
+      </header>
+      <div className="editor-banner">
+        <Switch
+          checked={settings.suggestProfileUpdates}
+          onChange={(v) => update({ suggestProfileUpdates: v })}
+          label="Suggest updates from your resumes and application edits"
+          help="When you upload a new resume or change an answer in a form, OpenApply proposes the change here. Nothing is saved until you accept it."
+        />
+      </div>
+      <div className="editor-body">
+        <nav className="editor-nav" aria-label="Profile sections">
+          {EDITOR_NAV.map((id) => (
+            <a key={id} href={`?mode=editor#/${id}`} className={cx('nav-item', id === page && 'active')} aria-current={id === page ? 'page' : undefined}>
+              {PAGES[id].title}
+            </a>
+          ))}
+        </nav>
+        <main className="editor-main">
+          <h2>{current.title}</h2>
+          {current.intro && <p className="muted small">{current.intro}</p>}
+          {current.render()}
+        </main>
+      </div>
+      <footer className="editor-foot">
+        {dirty && <span className="unsaved">Unsaved changes</span>}
+        {errorCount > 0 && <span className="badge danger">{errorCount} to fix</span>}
+        <span className="grow" />
+        <button className="btn" onClick={discard} disabled={!dirty}>
+          Discard
+        </button>
+        <button className="btn primary" onClick={onSave} disabled={!dirty}>
+          Save changes
+        </button>
+      </footer>
+    </div>
+  );
+}
+
+function Shell() {
+  const { page, current, dirty, discard, errorCount, onSave } = usePage();
 
   return (
     <div className="app">
@@ -187,9 +262,7 @@ export function App() {
   return (
     <AppProviders>
       {status.unlocked ? (
-        <ProfileProvider>
-          <Shell />
-        </ProfileProvider>
+        <ProfileProvider>{isEditor ? <Editor /> : <Shell />}</ProfileProvider>
       ) : (
         <LockScreen exists={status.exists} allowCreate />
       )}

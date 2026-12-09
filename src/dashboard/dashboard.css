@@ -27,3 +27,16 @@
   .sidebar { position: static; height: auto; }
   .content, .topbar { padding-left: 16px; padding-right: 16px; }
 }
+
+/* Compact editor window opened from the side panel. */
+.editor { display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; }
+.editor-head { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.editor-head h1 { font-size: 16px; }
+.editor-banner { padding: 12px 20px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.editor-body { display: grid; grid-template-columns: 210px 1fr; min-height: 0; }
+.editor-nav { overflow-y: auto; padding: 12px 10px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 1px; background: var(--surface); }
+.editor-main { overflow-y: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 12px; }
+.editor-main h2 { font-size: 17px; margin: 0; }
+.editor-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+.editor-foot .unsaved { font-size: 12.5px; color: var(--warning); font-weight: 600; }
+@media (max-width: 720px) { .editor-body { grid-template-columns: 1fr; } .editor-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); } }
