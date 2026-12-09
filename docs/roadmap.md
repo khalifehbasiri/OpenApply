@@ -31,4 +31,3 @@ The developer alpha should be usable on real applications as early as possible. 
 - Credential vault: passwords stay with the browser password manager until a separate security review.
 - Any AI inside the extension.
 - Sync between devices (would need a server or a user-chosen file location).
-- In-page overlays: the profile editor stays an extension window (see the threat model, T12).

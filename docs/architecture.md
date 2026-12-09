@@ -16,7 +16,7 @@ OpenApply is a Chrome (Manifest V3) extension. Everything runs on the user's mac
 | Interface | Where | Purpose |
 | --- | --- | --- |
 | Side panel (`sidepanel.html`) | Next to the job page, kept narrow | Job card (salary, eligibility, sponsorship signals, tracking), one-click **Autofill**, a result summary, and rows that open the editor. Two sub-views: **Review fields** (every field with its mapping and confidence, unknown-field resolution, Training Mode, "learn from my edits") and **Answer questions** (Prompt Builder, Answer Importer) |
-| Profile editor (`dashboard.html?mode=editor`) | Popup window centered over the browser, opened from the panel | "Your autofill information": profile sections, documents and profile updates in a modal-style layout with one save bar |
+| Profile editor (`editor.html`) | A modal over the job page, opened from the panel (a popup window where pages cannot be drawn on) | "Your autofill information": profile sections, documents and profile updates with one save bar |
 | Dashboard (`dashboard.html`) | Its own tab (extension page) | Overview, profile, documents, skills, Experience Bank, saved answers, learned mappings, applications, profile updates, settings, backup |
 | Background worker | Service worker | Opens the panel on toolbar click, runs the auto-lock alarm |
 | Content script (`content.js`) | Injected on demand into the job page | Scans form fields, reads job-posting metadata, writes approved values |
@@ -104,6 +104,7 @@ After a fill, the user can edit the page and press **Learn from my edits**. The 
 | Application data | Saved jobs, applications, scoped answers | Yes | `rec.applications`, `rec.answers` |
 | Settings | Theme, thresholds, auto-lock minutes | No (nothing personal) | `settings` |
 | Session key | Raw AES key while unlocked | In memory only | `chrome.storage.session` |
+| Editor token | One-time token for opening the editor over a page | In memory only | `chrome.storage.session` `editor.token` |
 
 Global knowledge is never written at runtime. The Training Mode export produces sanitized candidate aliases for a developer to review and add to the registry by pull request.
 
@@ -113,7 +114,13 @@ Global knowledge is never written at runtime. The Training Mode export produces 
 
 **On-demand injection instead of a persistent content script.** Nothing runs on a page until the side panel asks. `host_permissions: <all_urls>` is still required because applications span arbitrary ATS domains and multiple pages, where `activeTab` would lapse.
 
-**Compact panel, editor in a popup window.** The panel shares the screen with the application form, so it holds only what is needed while applying; editing the profile happens in a separate window. That window is an extension page opened with `chrome.windows.create`, not an iframe injected into the job site, so the extension needs no `web_accessible_resources`: sites cannot probe for it, cannot overlay or restyle its UI, and the decrypted profile is never rendered inside a page they control.
+**Compact panel, editor as an in-page modal.** The panel shares the screen with the application form, so it holds only what is needed while applying. "Your autofill information" opens over the job page: the content script adds a dimmed backdrop and a cross-origin iframe of `editor.html`, so the page can neither read nor script the editor. This needs `editor.html` and `assets/*` to be web-accessible, which is guarded three ways:
+
+- `use_dynamic_url`: resources are only reachable at a per-session random URL, so sites cannot probe whether OpenApply is installed.
+- One-time token: the panel stores a random token in `chrome.storage.session` (unreadable by pages and content scripts) and puts it in the editor URL. A framed editor renders only with the current token and consumes it, so a page that saw the URL cannot frame the editor again to trick clicks.
+- Fallback: on pages extensions cannot touch (browser pages, the Web Store, PDFs), or if the editor does not report ready within a few seconds, it opens as a centered popup window instead.
+
+The dashboard itself (`dashboard.html`) is not web-accessible.
 
 **Key in `chrome.storage.session`.** MV3 service workers are short-lived, so the derived AES key is kept in session storage (memory only, cleared on browser exit, not readable by content scripts) so the dashboard and panel stay unlocked together until auto-lock. See the threat model.
 

@@ -34,11 +34,12 @@
 | T9 | Forgotten passphrase | No recovery by design (no server). Users are warned at setup; encrypted backups can be restored with the same passphrase. |
 | T10 | Supply chain | Two runtime dependencies (React, pdfjs-dist), locked in `package-lock.json`. No remote code; extension CSP blocks it. |
 | T11 | XSS in extension pages from imported data | React escapes all rendered text; no `dangerouslySetInnerHTML`. Job descriptions are converted to plain text before display. |
-| T12 | A site detecting the extension, or overlaying its UI (clickjacking) | No `web_accessible_resources`, so extension URLs cannot be loaded or probed by pages. The profile editor opens as an extension popup window, never inside the page. |
+| T12 | A site detecting the extension, or framing the editor to trick clicks (clickjacking) | Only `editor.html` and its assets are web-accessible, behind `use_dynamic_url` (a per-session random URL). A framed editor renders only with a one-time token issued by the side panel through `chrome.storage.session`; anything else gets a one-line refusal. The editor is a cross-origin iframe, so the page cannot read it. Tested in `ui/editor-link.test.ts`. |
 
 ## Known gaps
 
 - `host_permissions: <all_urls>` is broad. It is required for cross-domain, multi-page applications; scripts are only injected when the user acts in the side panel.
 - The content script shares the page's DOM, so a hostile page can read any value once it is written into its fields. That is inherent to autofill and is why values are only written on user approval.
+- While the overlay is open, its dynamic URL is visible in the page's DOM, so that page can tell OpenApply is installed for the rest of the browser session. It still cannot frame a working editor (the token is spent).
 - Session-key storage trades some exposure for usability (see T2). A stricter "unlock per page" mode is a possible setting.
 - No credential vault. If one is ever added it needs its own review: origin binding, separate key, exclusion from every export.

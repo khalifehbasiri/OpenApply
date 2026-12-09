@@ -16,7 +16,7 @@ A private, local-first browser extension that fills in job applications for you.
 - A summary shows what still needs you. **Review fields** lists every field with its mapping and confidence, so you can confirm salary or a resume upload, map an unknown field, or correct a mapping for one site or everywhere (Training Mode).
 - **Learn from my edits** turns the changes you made on the page into suggestions: a site format, a new mapping, a profile update proposal or a saved answer.
 - **Answer questions** builds a prompt for open-ended questions to paste into the AI you already use. It contains the job description, your chosen resume and relevant projects and stories. Contact details, identity, self-identification and references are never included. You can paste the reply back and fill it.
-- **Your autofill information** opens your profile in its own window.
+- **Your autofill information** opens your profile as a modal over the page: sections on the left, the form on the right, one Save button. Close it with ✕, Escape or a click outside.
 
 **Dashboard.**
 
@@ -27,7 +27,7 @@ A private, local-first browser extension that fills in job applications for you.
 
 ## Install (developer build)
 
-Requires Node 22+ and Chrome 116+.
+Requires Node 22+ and Chrome 130+.
 
 ```sh
 npm install
@@ -48,7 +48,7 @@ npm run check      # typecheck + tests + production build
 The extension pages can be worked on without reloading the extension. A small shim fakes the `chrome.*` APIs over `localStorage`:
 
 - `http://localhost:5173/dev/sidepanel.html`: the side panel beside a fixture job form (`dev/form.html`) that acts as the active tab, so scan, fill and learn all work.
-- `http://localhost:5173/dev/dashboard.html`: the dashboard. Add `?mode=editor#/personal` to see the editor window layout.
+- `http://localhost:5173/dev/dashboard.html`: the dashboard. `http://localhost:5173/dev/editor.html` is the profile editor on its own; in the side panel page it opens over the fixture form.
 
 ## Project layout
 

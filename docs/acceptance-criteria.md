@@ -55,5 +55,5 @@ The whole flow can be rehearsed without loading the extension: `npm run dev`, th
 5. Change a value on the page, press **Learn from my edits**, accept a proposal under **Profile updates**, then revert it.
 6. Map an unknown field in Training Mode, reload the page, autofill again: it is recognized.
 7. Build a prompt for an open-ended question under **Answer questions**, paste an answer back, fill it.
-8. Open **Your autofill information**: the editor opens as its own window; an unsaved edit asks before closing.
+8. Open **Your autofill information**: the editor opens as a modal over the page. Clicking the backdrop or pressing Escape closes it, and asks first if there are unsaved changes. On a `chrome://` page it opens as a window instead.
 9. Lock the vault: the panel, editor and dashboard all lock.
