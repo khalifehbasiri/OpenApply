@@ -1,14 +1,18 @@
 import { isEmpty, records } from '../profile/model';
 import { findSkill, parseSkillList } from '../profile/skills';
-import type { Profile } from '../profile/types';
+import type { Profile, Rec, Value } from '../profile/types';
 import { SKILL_TERMS, lookupSkill } from '../registry/skills';
-import { propose, type Proposal } from './proposals';
+import { propose, proposeRecord, type Proposal } from './proposals';
+import { parseEducation, parseName, parseWork, resumeLines, type Entry } from './resume-sections';
 
 export interface ResumeFacts {
   emails: string[];
   phones: string[];
   links: Partial<Record<'linkedin' | 'github' | 'gitlab' | 'portfolio', string>>;
   skills: string[];
+  name?: { first: string; last: string };
+  work: Entry[];
+  education: Entry[];
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
@@ -21,6 +25,9 @@ const AMBIGUOUS = new Set(['go', 'r', 'c', 'swift', 'rust', 'spring', 'dart', 'b
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const termRegex = (t: string, cs: boolean) => new RegExp(`(?<![\\w+#.])${escape(t)}(?![\\w+#])`, cs ? 'g' : 'gi');
+
+const norm = (v: Value) => String(v ?? '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
+const overlaps = (a: Value, b: Value) => !!norm(a) && !!norm(b) && (norm(a).includes(norm(b)) || norm(b).includes(norm(a)));
 
 function normalizeUrl(u: string) {
   return u.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').toLowerCase();
@@ -43,7 +50,7 @@ function skillsSection(text: string): string[] {
   return parseSkillList(out.join('\n')).filter((s) => s.split(' ').length <= 4);
 }
 
-/** Deterministic extraction. Uncertain items (employment, dates, names) are left for the user. */
+/** Deterministic extraction. Everything becomes a proposal the user reviews. */
 export function parseResume(text: string): ResumeFacts {
   const emails = [...new Set(text.match(EMAIL) ?? [])];
   const phones = [...new Set((text.match(PHONE) ?? []).map((p) => p.trim()).filter((p) => p.replace(/\D/g, '').length >= 7 && p.replace(/\D/g, '').length <= 15 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(p)))];
@@ -73,7 +80,8 @@ export function parseResume(text: string): ResumeFacts {
       rest = rest.replace(termRegex(original, cs), ' ');
     }
   }
-  return { emails, phones, links, skills: [...found.values()] };
+  const lines = resumeLines(text);
+  return { emails, phones, links, skills: [...found.values()], name: parseName(lines), work: parseWork(lines), education: parseEducation(lines) };
 }
 
 /**
@@ -100,6 +108,23 @@ export function resumeProposals(profile: Profile, facts: ResumeFacts, doc: { id:
     if (current && normalizeUrl(String(current)) === normalizeUrl(url)) continue;
     out.push(propose(profile, { path: `links.${k}`, proposed: url, source, scope: 'global', kind: current ? 'conflict' : 'add' }));
   }
-  // shortcut: employment, education and dates are not parsed from free text yet; add them in the dashboard. Upgrade with a section-aware parser.
+  if (facts.name) {
+    for (const [key, value] of [['legalFirstName', facts.name.first], ['legalLastName', facts.name.last]]) {
+      if (isEmpty(profile.data.personal?.[key])) out.push(propose(profile, { path: `personal.${key}`, proposed: value, source, scope: 'global' }));
+    }
+  }
+
+  // Jobs and degrees: a new record each, or only the missing details of one already saved.
+  const sections: [string, Entry[], (r: Rec, e: Entry) => boolean][] = [
+    ['work', facts.work, (r, e) => overlaps(r.company, e.company) && norm(r.title) === norm(e.title)],
+    ['education', facts.education, (r, e) => overlaps(r.school, e.school) && (r.degreeType ?? '') === (e.degreeType ?? '')],
+  ];
+  for (const [section, entries, same] of sections) {
+    for (const entry of entries) {
+      const saved = records(profile, section).find((r) => same(r, entry));
+      if (!saved) out.push(proposeRecord(section, entry, source));
+      else for (const [k, v] of Object.entries(entry)) if (isEmpty(saved[k])) out.push(propose(profile, { path: `${section}.${k}`, recordId: saved.id, proposed: v, source, scope: 'global' }));
+    }
+  }
   return out.filter((x): x is Proposal => !!x);
 }

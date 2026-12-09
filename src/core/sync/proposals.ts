@@ -1,13 +1,17 @@
-import { isEmpty, newId, now, records, setValue, stamp } from '../profile/model';
+import { isEmpty, newId, now, records, recordTitle, setValue, stamp } from '../profile/model';
 import { addSkills, findSkill } from '../profile/skills';
 import type { Profile, ProvenanceSource, Value } from '../profile/types';
 import { getField, getSection, policyOf } from '../registry/fields';
 
-/** "skills" adds a skill; anything else is a field id (list fields need recordId). */
+/**
+ * "skills" adds a skill; a list section id ("work", "education") with `record` adds a whole record;
+ * anything else is a field id (list fields need recordId).
+ */
 export interface Proposal {
   id: string;
   path: string;
-  recordId?: string;
+  recordId?: string; // for a new record, set once it is applied
+  record?: Record<string, Value>;
   label: string;
   kind: 'add' | 'modify' | 'conflict';
   previous?: Value;
@@ -38,6 +42,20 @@ export function propose(p: Profile, input: NewProposal): Proposal | null {
   return { ...input, id: newId('prop'), previous: current, kind: input.kind ?? (isEmpty(current) ? 'add' : 'modify'), label: f.label, detectedAt: now(), status: 'pending' };
 }
 
+/** A whole new list record, such as a job or a degree found in a resume. */
+export function proposeRecord(section: string, fields: Record<string, Value>, source: Proposal['source']): Proposal | null {
+  const s = getSection(section);
+  if (!s?.list) return null;
+  const record = Object.fromEntries(
+    Object.entries(fields).filter(([k, v]) => {
+      const f = getField(`${section}.${k}`);
+      return !isEmpty(v) && !!f && !f.computed && policyOf(f).sync;
+    }),
+  );
+  if (!Object.keys(record).length) return null;
+  return { id: newId('prop'), path: section, record, label: `New ${s.label.toLowerCase()}`, kind: 'add', proposed: recordTitle(section, { id: '', ...record }), source, scope: 'global', detectedAt: now(), status: 'pending' };
+}
+
 /** Merge new proposals, skipping ones already pending or previously rejected. */
 export function mergeProposals(existing: Proposal[], incoming: (Proposal | null)[]): Proposal[] {
   const key = (x: Proposal) => `${x.path}|${x.recordId ?? ''}|${JSON.stringify(x.proposed).toLowerCase()}`;
@@ -55,6 +73,17 @@ export function applyProposal(profile: Profile, prop: Proposal): { profile: Prof
     next = structuredClone(profile);
     next.lists.skills = addSkills(records(profile, 'skills'), [String(prop.proposed)]).skills;
     stamp(next, 'skills', sourceType(prop), prop.source.documentId);
+  } else if (prop.record) {
+    // Newest first, like a resume: autofill reads the first record as the current or latest role.
+    next = structuredClone(profile);
+    const id = newId(prop.path);
+    const list = records(next, prop.path);
+    const when = (r: Record<string, Value>) => String(r.start ?? r.end ?? '');
+    const at = list.findIndex((r) => when(r) < when(prop.record!));
+    list.splice(at < 0 ? list.length : at, 0, { ...prop.record, id });
+    next.lists[prop.path] = list;
+    stamp(next, `${prop.path}:${id}`, sourceType(prop), prop.source.documentId);
+    return { profile: next, proposal: { ...prop, recordId: id, status: 'applied', resolvedAt: now() } };
   } else {
     next = setValue(profile, prop.path, prop.proposed, prop.recordId, sourceType(prop), prop.source.documentId);
   }
@@ -66,6 +95,8 @@ export function revertProposal(profile: Profile, prop: Proposal): { profile: Pro
   if (prop.path === 'skills') {
     const s = findSkill(records(profile, 'skills'), String(prop.proposed));
     next = { ...profile, lists: { ...profile.lists, skills: records(profile, 'skills').filter((x) => x !== s) } };
+  } else if (prop.record) {
+    next = { ...profile, lists: { ...profile.lists, [prop.path]: records(profile, prop.path).filter((r) => r.id !== prop.recordId) } };
   } else {
     next = setValue(profile, prop.path, prop.previous ?? null, prop.recordId, 'manual');
   }
