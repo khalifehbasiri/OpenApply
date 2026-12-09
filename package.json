@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "dev": "vite --port 5173",
     "build": "vite build && vite build -c vite.content.config.ts",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
