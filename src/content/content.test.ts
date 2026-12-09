@@ -102,6 +102,11 @@ describe('job extraction', () => {
     expect(job.description).toContain('unable to sponsor');
     expect(job.description).not.toContain('<p>');
   });
+
+  it('keeps headings, paragraphs and list items of a posting on their own lines', () => {
+    document.head.innerHTML = `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Data Engineer', description: '<h2>About the role</h2><p>Build pipelines.</p><ul><li>Python</li><li>SQL</li></ul>' })}</script>`;
+    expect(extractJob(document, 'https://jobs.example.com/1').description).toBe('About the role\nBuild pipelines.\n- Python\n- SQL');
+  });
 });
 
 describe('job page detection', () => {
