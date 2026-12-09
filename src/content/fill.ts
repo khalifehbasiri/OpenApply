@@ -1,5 +1,105 @@
-import { elementFor } from './scan';
+import { elementFor, isCombobox } from './scan';
 import type { FillInstruction, FillResult } from './types';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/** How well a list option fits the wanted text; 0 means it does not. */
+export function optionScore(option: string, wanted: string): number {
+  const o = norm(option);
+  const w = norm(wanted);
+  if (!o || !w) return 0;
+  if (o === w) return 100;
+  const wParts = wanted.split(',').map(norm).filter(Boolean);
+  if (wParts.length > 1) {
+    // A place ("Ottawa, ON, Canada"): the city must match exactly, then count the shared parts ("ON" fits "Ontario").
+    const oParts = option.split(',').map(norm).filter(Boolean);
+    if (oParts[0] !== wParts[0]) return 0;
+    return 50 + wParts.slice(1).filter((p) => oParts.slice(1).some((q) => q === p || q.startsWith(p))).length;
+  }
+  if (o.startsWith(`${w} `)) return 80; // "Yes" fits "Yes, I will need sponsorship"
+  if (w.startsWith(`${o} `)) return 60;
+  return 0;
+}
+
+const bestOption = (opts: HTMLElement[], wanted: string) => {
+  let best: HTMLElement | null = null;
+  let top = 0;
+  for (const o of opts) {
+    const s = optionScore(o.textContent ?? '', wanted);
+    if (s > top) [best, top] = [o, s]; // ties keep the list's own order
+  }
+  return best;
+};
+
+/** The field's open list: its options, whether a list is showing at all (it may be empty), and its text so far. */
+function listFor(el: HTMLInputElement, doc: Document): { opts: HTMLElement[]; open: boolean; text: string } {
+  const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
+  const box = id ? doc.getElementById(id) : null;
+  if (box) return { opts: [...box.querySelectorAll<HTMLElement>('[role="option"]')], open: true, text: box.textContent ?? '' };
+  for (let p = el.parentElement, i = 0; p && i < 6; p = p.parentElement, i++) {
+    const opts = [...p.querySelectorAll<HTMLElement>('[role="option"]')];
+    if (opts.length) return { opts, open: true, text: opts.map((o) => o.textContent).join('|') };
+  }
+  return { opts: [], open: el.getAttribute('aria-expanded') === 'true', text: '' };
+}
+
+/** The best option once the list shows one; null for a list without a match; undefined if no list appeared (free text). */
+async function waitForOption(el: HTMLInputElement, wanted: string, doc: Document, timeoutMs: number): Promise<HTMLElement | null | undefined> {
+  let seen = false;
+  let last: string | undefined;
+  let since = 0;
+  for (const start = Date.now(); Date.now() - start < timeoutMs; await sleep(100)) {
+    const { opts, open, text } = listFor(el, doc);
+    const best = bestOption(opts, wanted);
+    if (best) return best;
+    if (!open) continue;
+    seen = true;
+    // Settled without a match; "Loading..." turning into results or "No options" counts as a change.
+    if (text !== last) [last, since] = [text, Date.now()];
+    else if (Date.now() - since > 1000) return null;
+  }
+  return seen ? null : undefined;
+}
+
+/** Type to filter the list, then click the option that fits: these fields ignore typed text that was not picked. Answers are tried in order. */
+async function fillCombobox(el: HTMLInputElement, answers: string[], key: string, doc: Document, timeoutMs: number): Promise<FillResult> {
+  let listed = false; // a search that finds nothing may show no list, so only no list at all means free text
+  for (const wanted of answers) {
+    const city = wanted.split(',')[0].trim();
+    for (const term of city && city !== wanted ? [wanted, city] : [wanted]) {
+      el.focus();
+      // Some lists (Greenhouse's location search) only search after a key press, not on input alone.
+      const ch = term.at(-1)!;
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+      setNativeValue(el, term);
+      el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+      const opt = await waitForOption(el, wanted, doc, timeoutMs);
+      if (opt !== undefined) listed = true;
+      if (opt) {
+        for (const type of ['mousedown', 'mouseup']) opt.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+        opt.click();
+        await sleep(50);
+        el.blur();
+        return { key, ok: true };
+      }
+    }
+  }
+  if (!listed) {
+    setNativeValue(el, answers[0]); // a plain suggestion box: keep the full answer typed
+    el.blur();
+    return { key, ok: true };
+  }
+  setNativeValue(el, '');
+  el.blur();
+  return { key, ok: false, reason: `No option in the list matches ${answers.map((a) => `"${a}"`).join(' or ')}` };
+}
 
 // Frameworks like React track the native value setter, so set through the prototype and fire events.
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
@@ -11,10 +111,11 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
 
 const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-function fillOne(ins: FillInstruction, doc: Document): FillResult {
+function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillResult | Promise<FillResult> {
   const el = elementFor(ins.key, doc);
   if (!el) return { key: ins.key, ok: false, reason: 'Field is no longer on the page' };
   if (el instanceof HTMLInputElement && el.type === 'password') return { key: ins.key, ok: false, reason: 'Password fields are never filled' };
+  if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
 
   if (el instanceof HTMLSelectElement) {
     const wanted = Array.isArray(ins.value) ? ins.value : [String(ins.value)];
@@ -62,15 +163,20 @@ function fillOne(ins: FillInstruction, doc: Document): FillResult {
   return { key: ins.key, ok: false, reason: 'Unsupported control' };
 }
 
-/** Write approved values. Never submits, never clicks buttons, never touches password fields. */
-export function fill(instructions: FillInstruction[], doc: Document = document): FillResult[] {
-  return instructions.map((ins) => {
+/**
+ * Write approved values, one field at a time (a dropdown's list must close before the next opens).
+ * Never submits, never clicks buttons (only options in a field's own list), never touches password fields.
+ */
+export async function fill(instructions: FillInstruction[], doc: Document = document, timeoutMs = 4000): Promise<FillResult[]> {
+  const out: FillResult[] = [];
+  for (const ins of instructions) {
     try {
-      return fillOne(ins, doc);
+      out.push(await fillOne(ins, doc, timeoutMs));
     } catch (e) {
-      return { key: ins.key, ok: false, reason: String((e as Error).message) };
+      out.push({ key: ins.key, ok: false, reason: String((e as Error).message) });
     }
-  });
+  }
+  return out;
 }
 
 /** Scroll to and briefly outline a field, for "show me" in the review list. */
