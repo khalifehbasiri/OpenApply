@@ -24,6 +24,9 @@
       fieldset label { display: inline; font-weight: 400; margin-right: 12px; }
     </style>
     <script type="module" src="/src/content/index.ts"></script>
+    <!-- The floating button, as the service worker registers it. In dev the panel is already beside the page, so a click shows the toolbar hint. -->
+    <script>window.chrome = Object.assign(window.chrome ?? {}, { runtime: { id: 'dev', sendMessage: async () => ({ ok: false }) } });</script>
+    <script type="module" src="/src/content/launcher.ts"></script>
   </head>
   <body>
     <h1>Senior Platform Engineer</h1>
