@@ -62,6 +62,7 @@ function scoreText(text: string, alias: string, question = false) {
   // "company" in a question about outside business activities.
   const words = text.split(' ').length;
   if (!alias.includes(' ') && words > 4 && (alias.length < 6 || (question && words > 6))) return 0;
+  if (alias.length < 3 && words > 2) return 0; // "to" in "Eligibility to Work" is not an end date
   return hasPhrase(text, alias) ? 0.55 + 0.4 * (alias.length / text.length) : 0;
 }
 

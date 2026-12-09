@@ -67,6 +67,7 @@ describe('recognition', () => {
     // "First Nations" is not a first name; "agree to the terms" is not an end date; a question about the company is not the company.
     expect(target('* Do you identify as an Indigenous Person (First Nations, Inuit, Metis)?')).toBe('selfId.indigenous');
     expect(target('* I agree to the terms above.')).toBeNull();
+    expect(target('Eligibility to Work*', { context: 'Work experience' })).not.toBe('work.end');
     expect(target('Are you currently participating in any outside business activities that you intend to continue should you obtain employment with the company?')).toBeNull();
     // Short labels still match their single words.
     expect(target('First')).toBe('personal.legalFirstName');
