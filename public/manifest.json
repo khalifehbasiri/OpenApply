@@ -3,11 +3,38 @@
   "name": "OpenApply",
   "version": "0.1.0",
   "description": "Private, local-first job application assistant. No backend, no accounts, no telemetry.",
-  "minimum_chrome_version": "116",
-  "action": { "default_title": "Open OpenApply" },
-  "side_panel": { "default_path": "sidepanel.html" },
+  "minimum_chrome_version": "130",
+  "action": {
+    "default_title": "Open OpenApply"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
   "options_page": "dashboard.html",
-  "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage", "unlimitedStorage", "sidePanel", "scripting", "alarms"],
-  "host_permissions": ["<all_urls>"]
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "sidePanel",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "editor.html",
+        "assets/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "use_dynamic_url": true
+    }
+  ]
 }

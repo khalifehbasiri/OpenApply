@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FIELDS, getSection } from '../core/registry/fields';
 import { lock } from '../core/vault/vault';
 import { AppProviders, Brand, Switch, cx, useConfirm, useToast } from '../ui/components';
+import { frameAllowed, isEditorPage, isFramed, toOverlay, type OverlayMessage } from '../ui/editor-link';
 import { useAppChrome, useSettings, useVaultStatus } from '../ui/hooks';
 import { LockScreen } from '../ui/LockScreen';
 import { Answers } from './pages/Answers';
@@ -60,9 +61,14 @@ const NAV: [string, string[]][] = [
   ['Settings', ['registration', 'settings']],
 ];
 
-/** Pages shown in the compact editor window the side panel opens ("Your autofill information"). */
+/** Pages in the editor the side panel opens over the job page ("Your autofill information"). */
 const EDITOR_NAV = ['updates', 'personal', 'contact', 'links', 'education', 'work', 'skills', 'certifications', 'languages', 'experienceBank', 'references', 'workAuth', 'preferences', 'compensation', 'availability', 'selfId', 'additional', 'documents', 'registration'];
-const isEditor = new URLSearchParams(location.search).get('mode') === 'editor';
+const isEditor = isEditorPage();
+const allowed = frameAllowed(); // checked once per document: the token is single-use
+
+/** What closing means here: ask the overlay to remove us, or close the popup window. The editor swaps in its unsaved-changes check. */
+const closeNow = async () => (isFramed() ? toOverlay('close') : window.close());
+const closer = { request: closeNow };
 
 const pageOfSection = (id: string) => getSection(id)?.page ?? id;
 
@@ -142,8 +148,15 @@ function Editor() {
   const close = async () => {
     if (dirty && !(await confirm({ title: 'Close without saving?', body: 'Your unsaved changes will be lost.', confirm: 'Discard and close', danger: true }))) return;
     allowLeave();
-    window.close();
+    if (isFramed()) toOverlay('close');
+    else window.close();
   };
+  useEffect(() => {
+    closer.request = close;
+    return () => {
+      closer.request = closeNow;
+    };
+  });
 
   return (
     <div className="editor">
@@ -165,7 +178,7 @@ function Editor() {
       <div className="editor-body">
         <nav className="editor-nav" aria-label="Profile sections">
           {EDITOR_NAV.map((id) => (
-            <a key={id} href={`?mode=editor#/${id}`} className={cx('nav-item', id === page && 'active')} aria-current={id === page ? 'page' : undefined}>
+            <a key={id} href={`#/${id}`} className={cx('nav-item', id === page && 'active')} aria-current={id === page ? 'page' : undefined}>
               {PAGES[id].title}
             </a>
           ))}
@@ -254,7 +267,36 @@ function Shell() {
   );
 }
 
+/** Backdrop clicks and Escape ask to close; the editor decides (it may have unsaved changes). */
+function useCloseRequests() {
+  useEffect(() => {
+    if (!isEditor) return;
+    const onMessage = (e: MessageEvent<OverlayMessage>) => e.source === window.parent && e.data?.openapply === 'requestClose' && closer.request();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('dialog[open]') && closer.request();
+    addEventListener('message', onMessage);
+    addEventListener('keydown', onKey);
+    return () => {
+      removeEventListener('message', onMessage);
+      removeEventListener('keydown', onKey);
+    };
+  }, []);
+}
+
 export function App() {
+  const [ok, setOk] = useState<boolean>();
+  useEffect(() => {
+    allowed.then((v) => {
+      setOk(v);
+      if (v && isFramed()) toOverlay('ready');
+    });
+  }, []);
+  useCloseRequests();
+  if (ok === false) return <p style={{ padding: 24, font: '14px system-ui' }}>Open your profile from the OpenApply side panel.</p>;
+  if (ok === undefined) return null;
+  return <Main />;
+}
+
+function Main() {
   const status = useVaultStatus();
   const { settings } = useSettings();
   useAppChrome(settings.theme);

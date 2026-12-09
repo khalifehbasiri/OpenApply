@@ -11,10 +11,12 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    target: 'chrome116',
+    target: 'chrome130',
     rollupOptions: {
       input: {
         dashboard: resolve(root, 'dashboard.html'),
+        // Same app as the dashboard in editor layout; the only page websites may load (in the overlay).
+        editor: resolve(root, 'editor.html'),
         sidepanel: resolve(root, 'sidepanel.html'),
         background: resolve(root, 'src/background/index.ts'),
       },

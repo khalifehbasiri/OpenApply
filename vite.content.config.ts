@@ -5,7 +5,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: false,
-    target: 'chrome116',
+    target: 'chrome130',
     lib: {
       entry: 'src/content/index.ts',
       formats: ['iife'],
