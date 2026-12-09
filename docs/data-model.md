@@ -20,7 +20,7 @@ The profile is one object, grouped by section. Object sections hold single value
 | `preferences` | object | Titles, industries, seniority, employment types, countries, cities, relocation, arrangement, travel, hours, commute, time zone, clearance. |
 | `compensation` | object + list | Default expectation (min/max/exact, currency, period, base/total, negotiable) plus context-specific entries by country, role or employment type. Current salary is a separate field. |
 | `availability` | object | Earliest/preferred start, notice period in weeks (resolved at fill time), availability by employment type. |
-| `selfId` | object | All optional. Every question offers decline options. Race and ethnicity each have a second choice (`raceAlt`, `ethnicityAlt`), tried when a form has none of the first; second choices are never matched to a form field on their own. Autofill requires a separate opt-in. Never in prompts or exports. |
+| `selfId` | object | All optional. Every question offers decline options. Includes the Canadian Employment Equity questions (`indigenous`, `visibleMinority`). Race and ethnicity each have a second choice (`raceAlt`, `ethnicityAlt`), tried when a form has none of the first; second choices are never matched to a form field on their own. Autofill requires a separate opt-in. Never in prompts or exports. |
 | `additional` | object | "Anything else we should know?", career goals, application instructions, writing tone and length, custom prompt instructions. |
 | `registration` | object | Preferred registration email and name. No passwords. |
 | `custom` | list | User-defined local fields created in Training Mode. |

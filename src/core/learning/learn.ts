@@ -59,7 +59,14 @@ export function exportTraining(kb: KB, profile: Profile): TrainingExport {
 
 // --- learning from edits ----------------------------------------------------------
 
-export type EditKind = 'formatting' | 'mappingCorrection' | 'missingMapping' | 'applicationAnswer' | 'profileUpdate' | 'missingValue' | 'openEnded';
+/**
+ * - newAnswer: a question OpenApply does not know; remember the answer for it.
+ * - wrongField: OpenApply filled it from a profile field, but the answer does not fit that field ("No" in a date).
+ * - missingMapping / mappingCorrection: the answer equals another profile field's value.
+ * - selfId: a self-identification question; saved to that section only when the user clicks.
+ * - formatting, profileUpdate, missingValue, applicationAnswer: as named.
+ */
+export type EditKind = 'formatting' | 'mappingCorrection' | 'missingMapping' | 'applicationAnswer' | 'profileUpdate' | 'missingValue' | 'newAnswer' | 'wrongField' | 'selfId';
 
 export interface EditSuggestion {
   key: string;
@@ -91,6 +98,15 @@ export function fromDisplay(def: FieldDef, text: string): Value | undefined {
       return yes ? true : no ? false : undefined;
     case 'country':
       return toCountryCode(text);
+    case 'month':
+    case 'date':
+      return /\d/.test(text) ? text : undefined;
+    case 'email':
+      return text.includes('@') ? text : undefined;
+    case 'phone':
+      return text.replace(/\D/g, '').length >= 7 ? text : undefined;
+    case 'url':
+      return /\.\w/.test(text) ? text : undefined;
     case 'number': {
       const n = Number(text.replace(/[^\d.]/g, ''));
       return /\d/.test(text) && Number.isFinite(n) ? n : undefined;
@@ -117,7 +133,8 @@ function valueIndex(profile: Profile) {
     const v: Value = valueOf(profile, f.id, 0);
     if (v == null || v === '' || Array.isArray(v)) continue;
     const k = comparable(String(v));
-    if (k.length >= 2) idx.set(k, [...(idx.get(k) ?? []), f.id]);
+    // "Yes", "No" and "Decline" answer dozens of questions: they say nothing about which field a question is.
+    if (k.length >= 2 && !/^(yes|no|decline|prefer not|i do not)\b/.test(k)) idx.set(k, [...(idx.get(k) ?? []), f.id]);
   }
   return idx;
 }
@@ -142,22 +159,31 @@ export function classifyEdits(rows: FillRow[], after: ScannedField[], filled: Ma
     const def = target ? getField(target) : undefined;
     const elsewhere = (idx.get(comparable(value)) ?? []).filter((id) => id !== target);
 
+    const label = (id: string) => `“${getField(id)?.label ?? id}”`;
     if (!target) {
-      if (elsewhere.length) out.push({ ...base, kind: 'missingMapping', suggestedTarget: elsewhere[0], explanation: `Matches your ${getField(elsewhere[0])!.label.toLowerCase()}. Map this field to it?` });
-      else if (r.match.openEnded) out.push({ ...base, kind: 'openEnded', explanation: 'Save this answer for similar questions?' });
-      else out.push({ ...base, kind: 'missingMapping', explanation: 'Unknown field. Map it to a profile field or save it as a custom field.' });
+      if (elsewhere.length) out.push({ ...base, kind: 'missingMapping', suggestedTarget: elsewhere[0], explanation: `OpenApply did not recognize this question, but your answer matches ${label(elsewhere[0])} in your profile.` });
+      else out.push({ ...base, kind: 'newAnswer', explanation: 'OpenApply did not recognize this question.' });
       continue;
     }
+    const from = wrote !== undefined ? `OpenApply filled this from ${label(target)} in your profile` : `OpenApply matched this to ${label(target)} in your profile`;
     if (wrote !== undefined && (sameDigits(wrote, value) || comparable(wrote) === comparable(value))) {
-      out.push({ ...base, kind: 'formatting', fieldId: target, before: wrote, explanation: 'Same value, different format. Remember this format for this site?' });
+      out.push({ ...base, kind: 'formatting', fieldId: target, before: wrote, explanation: `Same ${label(target)} as in your profile, written the way this site wants it.` });
+      continue;
+    }
+    if (def?.section === 'selfId') {
+      out.push({ ...base, kind: 'selfId', fieldId: target, before: wrote, explanation: `OpenApply matched this to ${label(target)} in your self-identification answers.` });
       continue;
     }
     if (elsewhere.length) {
-      out.push({ ...base, kind: 'mappingCorrection', fieldId: target, suggestedTarget: elsewhere[0], before: wrote, explanation: `Looks like your ${getField(elsewhere[0])!.label.toLowerCase()}, not ${def?.label.toLowerCase() ?? target}. Fix the mapping?` });
+      out.push({ ...base, kind: 'mappingCorrection', fieldId: target, suggestedTarget: elsewhere[0], before: wrote, explanation: `${from}, but your answer matches ${label(elsewhere[0])}.` });
       continue;
     }
-    if (!def || def.contextual || !policyOf(def).sync || r.match.openEnded || fromDisplay(def, value) === undefined) {
-      out.push({ ...base, kind: r.match.openEnded ? 'openEnded' : 'applicationAnswer', fieldId: target, before: wrote, explanation: 'Specific to this application. Save it with the application, not your profile?' });
+    if (def && fromDisplay(def, value) === undefined) {
+      out.push({ ...base, kind: 'wrongField', fieldId: target, before: wrote, explanation: `${from}, but "${value}" does not fit there, so that was the wrong field.` });
+      continue;
+    }
+    if (!def || def.contextual || !policyOf(def).sync || r.match.openEnded) {
+      out.push({ ...base, kind: 'applicationAnswer', fieldId: target, before: wrote, explanation: `${from}. Answers like this depend on the job, so your profile is not changed.` });
       continue;
     }
     out.push({
@@ -165,7 +191,7 @@ export function classifyEdits(rows: FillRow[], after: ScannedField[], filled: Ma
       kind: wrote === undefined ? 'missingValue' : 'profileUpdate',
       fieldId: target,
       before: wrote,
-      explanation: wrote === undefined ? `Your profile has no ${def.label.toLowerCase()}. Add it?` : `Update your saved ${def.label.toLowerCase()}?`,
+      explanation: wrote === undefined ? `${from}, which is still empty.` : `${from}.`,
     });
   }
   return out;
