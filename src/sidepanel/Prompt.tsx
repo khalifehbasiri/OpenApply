@@ -4,6 +4,7 @@ import { loadBody, pickDocument } from '../core/documents/documents';
 import { newId, now } from '../core/profile/model';
 import { buildPrompt, parseAnswers } from '../core/prompt/builder';
 import { EmptyState, Switch, useToast } from '../ui/components';
+import { DocumentViewer } from '../ui/DocumentViewer';
 import { usePanel } from './context';
 import { fillTab } from './page';
 
@@ -24,6 +25,7 @@ export function Prompt() {
   const [draft, setDraft] = useState('');
   const resumes = p.docs.filter((d) => d.kind === 'resume');
   const [resumeId, setResumeId] = useState<string>('');
+  const [viewing, setViewing] = useState(false);
   const [includeAdditional, setIncludeAdditional] = useState(p.settings.promptIncludeAdditional);
   const [prompt, setPrompt] = useState('');
   const [reply, setReply] = useState('');
@@ -73,8 +75,10 @@ export function Prompt() {
     toast('Answer saved');
   };
 
+  const viewed = viewing && resumes.find((d) => d.id === resumeId);
   return (
     <>
+      {viewed && <DocumentViewer doc={viewed} onClose={() => setViewing(false)} />}
       <section className="card card-body stack sm">
         <h3>Questions</h3>
         {questions.length === 0 && <p className="small muted">Scan the page on the Autofill tab to collect open-ended questions, or add your own.</p>}
@@ -112,6 +116,11 @@ export function Prompt() {
               </option>
             ))}
           </select>
+          {resumeId && (
+            <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setViewing(true)}>
+              View this resume
+            </button>
+          )}
         </div>
         <Switch checked={includeAdditional} onChange={setIncludeAdditional} label="Include “Additional information”" help="Off by default. Contact, identity and sensitive data are never included." />
         <button className="btn primary" disabled={active.length === 0} onClick={build}>

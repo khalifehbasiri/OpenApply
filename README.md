@@ -25,7 +25,7 @@ A private, local-first browser extension that fills in job applications for you.
 **Dashboard.**
 
 - Your profile: personal, contact, education, work, skills, certifications, languages, Experience Bank, references, work authorization per country, salary expectations, availability and optional self-identification.
-- Resumes and documents, with text extracted locally from PDF and DOCX files.
+- Resumes and documents, with text extracted locally from PDF and DOCX files. **View** opens a document in a small viewer (PDFs in the browser's own viewer, other files as their text), from the Documents page, an upload row in Review fields, or the resume chosen for a prompt.
 - Profile updates: changes found in a new resume or in your form edits, shown side by side. Accept or reject each one; accepted changes can be reverted.
 - Your first resume fills the profile without asking: anything that goes into an empty field, and every job, degree and skill when that section is still empty. Later resumes that differ from your profile wait for review. Everything saved this way is listed in the history and can be reverted.
 - Resume import reads your name, contact details, links, skills, every job (employer, title, employment type, place, dates, bullets) and every degree (school, degree, field, minor, GPA, coursework, dates). Two titles at the same employer become two jobs. A job's company, title, place, dates and each bullet are separate fields, as application forms ask for them. **Compare with profile** re-reads a resume you imported earlier.
