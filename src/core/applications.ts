@@ -1,3 +1,5 @@
+import type { JobPosting } from '../content/types';
+import { newId, now } from './profile/model';
 import { normalize } from './recognition/text';
 
 export interface SavedAnswer {
@@ -58,4 +60,38 @@ export function findAnswer(answers: SavedAnswer[], question: string, job: { comp
     a.scope.type === 'general' || (a.scope.type === 'company' && !!company && normalize(a.scope.company) === company) || (a.scope.type === 'role' && !!title && title.includes(normalize(a.scope.role)));
   const rank = { company: 0, role: 1, general: 2 };
   return answers.filter((a) => normalize(a.question) === q && applies(a)).sort((a, b) => rank[a.scope.type] - rank[b.scope.type])[0];
+}
+
+
+/** Same posting regardless of tracking parameters. */
+export const jobKey = (url: string) => {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return url;
+  }
+};
+
+export const findApplication = (apps: Application[], url: string) => apps.find((a) => jobKey(a.url) === jobKey(url));
+
+/** Create or update the application for this posting. */
+export function upsertApplication(apps: Application[], job: Pick<JobPosting, 'url' | 'title' | 'company' | 'location' | 'description'> & { salary?: string; country?: string }, patch: Partial<Application> = {}): Application[] {
+  const existing = findApplication(apps, job.url);
+  if (existing) return apps.map((a) => (a === existing ? { ...a, ...patch } : a));
+  const created: Application = {
+    id: newId('app'),
+    company: job.company ?? '',
+    title: job.title ?? '',
+    url: job.url,
+    location: job.location,
+    salary: job.salary,
+    country: job.country,
+    description: job.description?.slice(0, 20_000),
+    status: 'saved',
+    savedAt: now(),
+    answers: [],
+    ...patch,
+  };
+  return [created, ...apps];
 }
