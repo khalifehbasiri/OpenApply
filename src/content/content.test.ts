@@ -259,3 +259,52 @@ describe('collapsed sections', () => {
     expect(expandSections(document)).toBe(0);
   });
 });
+
+/** An iCIMS-style dropdown: a hidden <select>, a link drawn over it, and a list that loads as you search. */
+function widgetSelect(id: string, label: string, options: string[], search: boolean) {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    `<label for="${id}">${label}</label><select id="${id}" style="display:none"><option value="-1">— Make a Selection —</option></select>` +
+      `<a id="${id}_w" role="combobox" tabindex="0" aria-label="${label}"><span class="text">— Make a Selection —</span></a>` +
+      `<div id="${id}_c" style="display:none"><input type="text" class="s" role="combobox" aria-autocomplete="list" aria-controls="${id}_r" style="display:${search ? 'block' : 'none'}"><ul id="${id}_r" role="listbox"></ul></div>`,
+  );
+  const select = document.getElementById(id) as HTMLSelectElement;
+  const box = document.getElementById(`${id}_c`)!;
+  const list = document.getElementById(`${id}_r`)!;
+  const show = (q: string) => {
+    list.innerHTML = options.filter((o) => o.toLowerCase().includes(q.toLowerCase())).map((o) => `<li role="option">${o}</li>`).join('');
+  };
+  document.getElementById(`${id}_w`)!.addEventListener('click', () => {
+    box.style.display = 'block';
+    if (!search) show('');
+  });
+  box.querySelector('input')!.addEventListener('input', (e) => setTimeout(() => show((e.target as HTMLInputElement).value), 50));
+  list.addEventListener('click', (e) => {
+    const text = (e.target as HTMLElement).textContent!;
+    select.innerHTML = `<option value="9" selected>${text}</option>`;
+    document.querySelector(`#${id}_w .text`)!.textContent = text;
+    box.style.display = 'none';
+  });
+  return select;
+}
+
+describe('dropdowns drawn over a hidden select (iCIMS)', () => {
+  beforeEach(() => (document.body.innerHTML = ''));
+
+  it('scans them and fills them by searching or picking from the list', async () => {
+    const country = widgetSelect('country', 'Country', ['Canada', 'Cameroon', 'United States'], true);
+    const consent = widgetSelect('consent', 'Consent to use of Automated Employment Decision Tools', ['Yes', 'No'], false);
+    const fields = scan(document).filter((f) => ['Country', 'Consent to use of Automated Employment Decision Tools'].includes(f.label));
+    expect(fields.map((f) => [f.label, f.kind, f.value])).toEqual([
+      ['Country', 'text', ''],
+      ['Consent to use of Automated Employment Decision Tools', 'text', ''],
+    ]);
+    const res = await fill([{ key: fields[0].key, value: 'Canada' }, { key: fields[1].key, value: 'No' }], document, 1500);
+    expect(res.map((r) => [r.ok, r.value])).toEqual([
+      [true, 'Canada'],
+      [true, 'No'],
+    ]);
+    expect([country.selectedOptions[0].text, consent.selectedOptions[0].text]).toEqual(['Canada', 'No']);
+    expect(scan(document).find((f) => f.label === 'Country')?.value).toBe('Canada');
+  });
+});

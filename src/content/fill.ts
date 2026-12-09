@@ -1,4 +1,4 @@
-import { elementFor, isCombobox } from './scan';
+import { elementFor, isCombobox, visible, widgetOf } from './scan';
 import type { FillInstruction, FillResult } from './types';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -109,6 +109,31 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectE
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+const press = (el: Element) => {
+  for (const type of ['mousedown', 'mouseup']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+  (el as HTMLElement).click();
+};
+
+/** A <select> behind a site's widget: open the widget, then search its list or pick from it. */
+async function fillWidget(widget: HTMLElement, answers: string[], key: string, doc: Document, timeoutMs: number): Promise<FillResult> {
+  press(widget);
+  await sleep(150);
+  const area = widget.parentElement ?? doc.body;
+  const active = doc.activeElement;
+  const search = [active, ...area.querySelectorAll('input')].find((i): i is HTMLInputElement => i instanceof HTMLInputElement && visible(i));
+  if (search) return { ...(await fillCombobox(search, answers, key, doc, timeoutMs)), key };
+  for (const start = Date.now(); Date.now() - start < timeoutMs; await sleep(100)) {
+    const opts = [...area.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+    const opt = answers.map((a) => bestOption(opts, a)).find(Boolean);
+    if (opt) {
+      press(opt);
+      return { key, ok: true, value: opt.textContent?.trim() };
+    }
+  }
+  press(widget); // close it again
+  return { key, ok: false, reason: `No option in the list matches ${answers.map((a) => `"${a}"`).join(' or ')}` };
+}
+
 const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillResult | Promise<FillResult> {
@@ -116,6 +141,8 @@ function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillRe
   if (!el) return { key: ins.key, ok: false, reason: 'Field is no longer on the page' };
   if (el instanceof HTMLInputElement && el.type === 'password') return { key: ins.key, ok: false, reason: 'Password fields are never filled' };
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
+  const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : null;
+  if (widget) return fillWidget(widget, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
 
   if (el instanceof HTMLSelectElement) {
     const wanted = Array.isArray(ins.value) ? ins.value : [String(ins.value)];
