@@ -16,7 +16,8 @@ export type FieldType =
   | 'country' // ISO 3166-1 alpha-2
   | 'currency' // ISO 4217
   | 'timezone' // IANA
-  | 'list'; // free list of strings
+  | 'list' // free list of strings
+  | 'file'; // an uploaded document, resolved from the document library
 
 export type Sensitivity = 'professional' | 'personal' | 'contact' | 'sensitive';
 

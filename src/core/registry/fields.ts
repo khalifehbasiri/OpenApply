@@ -27,6 +27,7 @@ export const SECTIONS: SectionDef[] = [
   { id: 'additional', label: 'Additional information', group: 'eligibility', sensitivity: 'personal' },
   { id: 'writing', label: 'Prompt settings', group: 'intelligence', sensitivity: 'professional' },
   { id: 'registration', label: 'Registration', group: 'settings', sensitivity: 'contact', description: 'Used on account creation forms. Passwords stay in your browser password manager.' },
+  { id: 'documents', label: 'Documents', group: 'intelligence', sensitivity: 'personal' },
   { id: 'custom', label: 'Custom fields', group: 'intelligence', page: 'mappings', list: true, sensitivity: 'personal', titleKeys: ['label'] },
 ];
 
@@ -388,6 +389,11 @@ export const FIELDS: FieldDef[] = [
   // Registration (no passwords)
   f('registration', 'email', 'Registration email', 'email', { help: 'Used instead of your primary email on account creation forms.' }),
   f('registration', 'name', 'Registration name', 'text'),
+
+  // Upload targets, filled from the document library
+  f('documents', 'resume', 'Resume / CV', 'file', { computed: true, aliases: ['resume', 'cv', 'resume cv', 'upload resume', 'attach resume', 'curriculum vitae'], derive: () => undefined }),
+  f('documents', 'coverLetter', 'Cover letter', 'file', { computed: true, aliases: ['cover letter', 'upload cover letter', 'attach cover letter'], derive: () => undefined }),
+  f('documents', 'transcript', 'Transcript', 'file', { computed: true, aliases: ['transcript', 'academic transcript', 'unofficial transcript'], derive: () => undefined }),
 
   // Custom local fields from Training Mode
   f('custom', 'label', 'Field name', 'text'),
