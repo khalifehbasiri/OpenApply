@@ -25,6 +25,7 @@ A private, local-first browser extension that fills in job applications for you.
 - Your profile: personal, contact, education, work, skills, certifications, languages, Experience Bank, references, work authorization per country, salary expectations, availability and optional self-identification.
 - Resumes and documents, with text extracted locally from PDF and DOCX files.
 - Profile updates: changes found in a new resume or in your form edits, shown side by side. Accept or reject each one; accepted changes can be reverted.
+- Resume import reads your name, contact details, links, skills, every job (employer, title, employment type, place, dates, bullets) and every degree (school, degree, field, minor, GPA, coursework, dates). Two titles at the same employer become two jobs. Each job or degree is one update to accept; **Compare with profile** re-reads a resume you imported earlier.
 - Applications, saved answers, learned mappings with a sanitized training export, settings, encrypted backup and restore.
 
 ## Install (developer build)
@@ -74,7 +75,7 @@ Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using 
 ## Limitations
 
 - Custom JavaScript dropdowns (react-select, Workday widgets) are not filled yet; native inputs, selects, radios, checkboxes and file uploads are.
-- Resume parsing proposes contact details, links and skills; it does not yet import employment or education history.
+- Resume parsing follows section headings, dates and layout. Two-column resumes and unusual layouts can be misread, so review each proposed job before accepting it.
 - The extension requests access to all sites because applications span many applicant tracking systems.
 
 ## License
