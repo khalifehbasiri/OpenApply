@@ -14,8 +14,10 @@ A private, local-first browser extension that fills in job applications for you.
 **Panel, docked in the page.** The floating button or the toolbar icon opens it along the right edge of the job page; × closes it. It is an extension page in a sealed frame, so the site can neither read nor script it. On pages extensions cannot draw on (browser pages, the Web Store, PDFs) it opens in Chrome's side panel instead, which is also on the toolbar icon's right-click menu. It stays compact so the form keeps most of the screen:
 
 - A job card: company, title, location, salary, sponsorship signals and whether you can work in the job's country, based on your own per-country work authorization.
-- **Autofill** scans the form and fills confident fields: names, contact details, links, address, work authorization for the right country, availability and saved answers.
-- A summary shows what still needs you. **Review fields** lists every field with its mapping and confidence, so you can confirm salary or a resume upload, map an unknown field, or correct a mapping for one site or everywhere (Training Mode).
+- **Autofill** scans the form and fills confident fields: names, contact details, links, address, work authorization for the right country, availability and saved answers. Your default resume is attached too (turn on **Ask before attaching your resume** in Settings to confirm it each time).
+- Searchable dropdowns, like Greenhouse's Location, Country and yes/no questions, only accept an option picked from their list. Autofill types the answer, waits for the list and clicks the option that fits; for a place the city must match ("Ottawa, ON, Canada" picks "Ottawa, Ontario, Canada", not "Ottawa South"). If the full place finds nothing it searches for the city alone.
+- Race and ethnicity have a second choice, tried when a form's list has none of your first, since forms word these options differently.
+- A summary shows what still needs you. **Review fields** lists every field with its mapping and confidence, so you can confirm salary or a cover letter upload, map an unknown field, or correct a mapping for one site or everywhere (Training Mode).
 - **Learn from my edits** turns the changes you made on the page into suggestions: a site format, a new mapping, a profile update proposal or a saved answer.
 - **Answer questions** builds a prompt for open-ended questions to paste into the AI you already use. It contains the job description, your chosen resume and relevant projects and stories. Contact details, identity, self-identification and references are never included. You can paste the reply back and fill it.
 - **Your autofill information** opens your profile as a modal over the page: sections on the left, the form on the right, one Save button. Close it with ✕, Escape or a click outside.
@@ -76,7 +78,7 @@ Your data is stored in `chrome.storage.local`, encrypted with AES-256-GCM using 
 
 ## Limitations
 
-- Custom JavaScript dropdowns (react-select, Workday widgets) are not filled yet; native inputs, selects, radios, checkboxes and file uploads are.
+- Searchable dropdowns are filled when they follow the ARIA combobox pattern (react-select and most others). Workday's own widgets are not filled yet.
 - Resume parsing follows section headings, dates and layout. Two-column resumes and unusual layouts can be misread, so check the fields marked in red after an import.
 - The extension requests access to all sites because applications span many applicant tracking systems.
 
