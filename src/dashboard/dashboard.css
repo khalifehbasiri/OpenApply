@@ -7,7 +7,7 @@
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item.active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
 .nav-item .count { margin-left: auto; }
-.nav-item .nav-count { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.nav-item .nav-count { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: var(--surface); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .search-results { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; }
 .search-results a { padding: 6px 10px; border-radius: 7px; text-decoration: none; color: var(--text); font-size: 13px; }
 .search-results a:hover, .search-results a:focus { background: var(--surface-2); }
