@@ -5,7 +5,7 @@ const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'sea
 
 const clean = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
-function visible(el: Element) {
+export function visible(el: Element) {
   if ((el as HTMLInputElement).type === 'file') return !el.closest('[inert]'); // upload inputs are often hidden behind a styled button
   if (el.closest('[aria-hidden="true"], [hidden], [inert]')) return false;
   const r = el.getBoundingClientRect();

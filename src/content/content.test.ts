@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fill, optionScore } from './fill';
 import { looksLikeJobPage } from './detect';
+import { expandSections, openSections } from './expand';
 import { extractJob } from './job';
 import { scan } from './scan';
 
@@ -218,5 +219,38 @@ describe('labels', () => {
     } finally {
       delete (Element.prototype as Partial<Element>).checkVisibility;
     }
+  });
+});
+
+describe('collapsed sections', () => {
+  const section = (id: string, label: string, open = false) => {
+    document.body.insertAdjacentHTML('beforeend', `<button aria-expanded="false" aria-controls="${id}">Section ${id}</button><div id="${id}" style="${open ? '' : 'display:none'}"><label for="${id}-in">${label}</label><input id="${id}-in"></div>`);
+    const toggle = document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)!;
+    const region = document.getElementById(id)!;
+    toggle.addEventListener('click', () => (region.style.display = region.style.display === 'none' ? '' : 'none')); // never updates aria-expanded
+    return region;
+  };
+
+  it('opens sections whose fields are hidden, and leaves open ones alone', async () => {
+    document.body.innerHTML = '';
+    section('profile', 'Phone number');
+    section('jobs', 'Desired start date', true);
+    expect(scan().map((f) => f.label)).toEqual(['Desired start date']);
+    await openSections(document, 600);
+    expect(scan().map((f) => f.label).sort()).toEqual(['Desired start date', 'Phone number']);
+  });
+
+  it('uses an "Expand all sections" control when the page has one', async () => {
+    document.body.innerHTML = '<a href="#">+ Expand all sections</a>';
+    const a = section('profile', 'Phone number');
+    const b = section('lang', 'Language');
+    document.querySelector('a')!.addEventListener('click', (e) => (e.preventDefault(), [a, b].forEach((r) => (r.style.display = ''))));
+    expect(expandSections(document)).toBe(1); // only the one control: section toggles could close what it opened
+    expect(scan().map((f) => f.label)).toEqual(['Phone number', 'Language']);
+  });
+
+  it('ignores dropdowns and menus', () => {
+    document.body.innerHTML = '<input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lb"><ul id="lb"></ul><button aria-expanded="false" aria-controls="menu">Menu</button><nav id="menu" style="display:none"><a href="/a">A</a></nav>';
+    expect(expandSections(document)).toBe(0);
   });
 });
