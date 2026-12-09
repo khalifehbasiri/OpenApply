@@ -3,6 +3,7 @@ import { DOC_KINDS, deleteDocument, importDocument, loadBody, updateDocument, ty
 import { extractText } from '../../core/documents/extract';
 import { fromB64 } from '../../core/vault/crypto';
 import { EmptyState, TagInput, cx, download, useConfirm, useToast } from '../../ui/components';
+import { DocumentViewer } from '../../ui/DocumentViewer';
 import { useRecord } from '../../ui/hooks';
 
 const ACCEPT = '.pdf,.docx,.txt,.md,application/pdf,text/plain';
@@ -21,6 +22,7 @@ export function Documents({ onImported }: { onImported?: OnImported }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<DocumentMeta | null>(null);
 
   const importFiles = async (files: FileList | File[], replaceId?: string) => {
     setBusy(true);
@@ -63,6 +65,7 @@ export function Documents({ onImported }: { onImported?: OnImported }) {
 
   return (
     <div className="stack lg">
+      {viewing && <DocumentViewer doc={viewing} onClose={() => setViewing(null)} />}
       <div
         className={cx('dropzone', over && 'over')}
         role="button"
@@ -121,6 +124,9 @@ export function Documents({ onImported }: { onImported?: OnImported }) {
                   </div>
                 </div>
                 <div className="row wrap">
+                  <button className="btn sm" onClick={() => setViewing(d)}>
+                    View
+                  </button>
                   <button className="btn sm" onClick={() => showText(d)}>
                     {preview?.id === d.id ? 'Hide text' : 'Preview text'}
                   </button>

@@ -10,6 +10,8 @@ import { recognize } from '../core/recognition/recognize';
 import { getField, getSection } from '../core/registry/fields';
 import { mergeProposals, propose } from '../core/sync/proposals';
 import { EmptyState, cx, useToast } from '../ui/components';
+import { DocumentViewer } from '../ui/DocumentViewer';
+import type { DocumentMeta } from '../core/documents/documents';
 import { usePanel } from './context';
 import { MappingPicker, type Scope } from './MappingPicker';
 import { fillTab, revealField, scanTab } from './page';
@@ -45,6 +47,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [suggestions, setSuggestions] = useState<EditSuggestion[] | null>(null);
   const [mapping, setMapping] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<DocumentMeta | null>(null);
   const tabId = p.tab?.id;
 
   useEffect(() => {
@@ -239,6 +242,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
 
   return (
     <>
+      {viewing && <DocumentViewer doc={viewing} onClose={() => setViewing(null)} />}
       <div className="row between">
         <span className="small muted">{fields ? `${fields.length} fields on this page` : 'Not scanned yet'}</span>
         <button className="btn ghost sm" onClick={scan} disabled={busy || !tabId}>
@@ -268,6 +272,11 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
                 <button className="link-btn" onClick={() => tabId && revealField(tabId, r.field.frameId ?? 0, r.field.key)}>
                   Show
                 </button>
+                {r.docId && (
+                  <button className="link-btn" onClick={() => setViewing(p.docs.find((d) => d.id === r.docId) ?? null)}>
+                    View file
+                  </button>
+                )}
                 {r.field.kind !== 'password' && (status === 'unknown' || p.settings.trainingMode) && (
                   <button className="link-btn" onClick={() => setMapping(mapping === r.field.key ? null : r.field.key)}>
                     {r.match.target ? 'Change mapping' : 'Map field'}
