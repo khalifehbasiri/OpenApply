@@ -4,6 +4,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   autoLockMinutes: number;
   detectJobs: boolean;
+  showLauncher: boolean; // floating button on job pages that opens the side panel
   suggestProfileUpdates: boolean;
   resumeSync: boolean;
   learnFromCorrections: boolean;
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   autoLockMinutes: 15,
   detectJobs: true,
+  showLauncher: true,
   suggestProfileUpdates: true,
   resumeSync: true,
   learnFromCorrections: true,

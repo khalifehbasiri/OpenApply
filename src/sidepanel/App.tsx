@@ -74,7 +74,7 @@ function Panel() {
     if (!tab?.id || !settings.detectJobs || !/^https?:/.test(tab.url ?? '')) return;
     try {
       const j = await jobFromTab(tab.id);
-      const isJob = j && (j.source === 'json-ld' || /job|career|position|apply|greenhouse|lever|workday|ashby|icims|taleo|smartrecruiters/i.test(j.url + ' ' + (j.title ?? '')));
+      const isJob = j && (j.source === 'json-ld' || j.likelyJob);
       setJob(isJob ? j : null);
       if (isJob && j.countries.length === 1) setJobCountry(j.countries[0]);
     } catch {

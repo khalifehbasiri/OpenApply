@@ -1,4 +1,5 @@
 import { countriesIn, toCountryCode } from '../core/registry/countries';
+import { looksLikeJobPage } from './detect';
 import type { JobPosting } from './types';
 
 type Json = Record<string, unknown>;
@@ -76,5 +77,6 @@ export function extractJob(doc: Document = document, url = location.href): JobPo
     ...ld,
     description,
     salary: ld?.salary ?? (salaryText ? { text: salaryText } : undefined),
+    likelyJob: looksLikeJobPage(doc, url),
   } as JobPosting;
 }

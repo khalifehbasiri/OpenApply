@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
-    "build": "vite build && vite build -c vite.content.config.ts",
+    "build": "vite build && vite build -c vite.content.config.ts && vite build -c vite.content.config.ts --mode launcher",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fill } from './fill';
+import { looksLikeJobPage } from './detect';
 import { extractJob } from './job';
 import { scan } from './scan';
 
@@ -99,5 +100,24 @@ describe('job extraction', () => {
     expect(job).toMatchObject({ source: 'json-ld', title: 'Senior Backend Engineer', company: 'Northwind', countries: ['CA'], employmentType: 'FULL_TIME', salary: { currency: 'CAD', min: 140000, max: 170000, unit: 'YEAR' } });
     expect(job.description).toContain('unable to sponsor');
     expect(job.description).not.toContain('<p>');
+  });
+});
+
+describe('job page detection', () => {
+  const page = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+  it('detects JSON-LD postings, applicant tracking systems and application forms', () => {
+    expect(looksLikeJobPage(page('<script type="application/ld+json">{"@type":"JobPosting"}</script>'), 'https://example.com/x'))
+      .toBe(true);
+    expect(looksLikeJobPage(page('<p>hi</p>'), 'https://boards.greenhouse.io/acme/jobs/1')).toBe(true);
+    expect(looksLikeJobPage(page('<p>hi</p>'), 'https://acme.wd5.myworkdayjobs.com/en-US/careers')).toBe(true);
+    expect(looksLikeJobPage(page('<input type="email"><input type="file">'), 'https://acme.com/form')).toBe(true);
+    expect(looksLikeJobPage(page('<h1>Backend Engineer</h1>'), 'https://acme.com/careers/backend-engineer')).toBe(true);
+  });
+
+  it('ignores ordinary pages', () => {
+    expect(looksLikeJobPage(page('<h1>News</h1><input type="email">'), 'https://news.example.com/article')).toBe(false);
+    expect(looksLikeJobPage(page('<h1>Jobs report</h1>'), 'https://example.com/blog/jobsreport')).toBe(false);
+    expect(looksLikeJobPage(page('<p>hi</p>'), 'https://notgreenhouse.io.example.com/')).toBe(false);
   });
 });

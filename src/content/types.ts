@@ -62,4 +62,6 @@ export interface JobPosting {
   salary?: { currency?: string; min?: number; max?: number; unit?: string; text?: string };
   datePosted?: string;
   description: string;
+  /** JSON-LD, a known applicant tracking system, an application form or a jobs URL. */
+  likelyJob: boolean;
 }
