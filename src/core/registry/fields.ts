@@ -88,7 +88,7 @@ export const FIELDS: FieldDef[] = [
   f('contact', 'altEmail', 'Alternative email', 'email', { aliases: ['alternative email', 'alternate email', 'secondary email'] }),
   f('contact', 'phone', 'Primary phone', 'phone', { core: true, aliases: ['phone', 'phone number', 'mobile', 'mobile number', 'mobile phone', 'cell', 'cell phone', 'telephone', 'contact number', 'primary phone'], autocomplete: ['tel', 'tel-national'], help: 'National number, without the country calling code.' }),
   f('contact', 'phoneType', 'Phone type', 'enum', { options: ['Mobile', 'Home', 'Work', 'Other'], aliases: ['phone type', 'phone device type', 'device type', 'type of phone'] }),
-  f('contact', 'phoneCountryCode', 'Calling code', 'text', { aliases: ['country code', 'phone country code', 'dialing code', 'calling code', 'country phone code'], autocomplete: ['tel-country-code'], help: 'For example +1 or +44.' }),
+  f('contact', 'phoneCountryCode', 'Calling code', 'text', { aliases: ['country code', 'phone country code', 'dialing code', 'country dialing code', 'calling code', 'country phone code'], autocomplete: ['tel-country-code'], help: 'For example +1 or +44.' }),
   f('contact', 'phoneCountry', 'Phone number country', 'country', { help: 'Kept separate from where you live.' }),
   f('contact', 'altPhone', 'Alternative phone', 'phone', { aliases: ['alternative phone', 'alternate phone', 'secondary phone', 'other phone'] }),
   f('contact', 'altPhoneType', 'Alternative phone type', 'enum', { options: ['Mobile', 'Home', 'Work', 'Other'] }),

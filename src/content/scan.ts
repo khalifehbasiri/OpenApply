@@ -143,9 +143,23 @@ function kindOf(el: HTMLElement): FieldKind | null {
   if (el instanceof HTMLSelectElement) return el.multiple ? 'multiselect' : 'select';
   if (!(el instanceof HTMLInputElement)) return null;
   const t = el.type.toLowerCase();
-  if (SKIP_TYPES.has(t)) return null;
+  // Ant Design dropdowns (Dayforce) are type=search comboboxes; a plain site search box stays skipped.
+  if (SKIP_TYPES.has(t) && !(t === 'search' && el.getAttribute('role') === 'combobox')) return null;
   if (['email', 'tel', 'url', 'number', 'date', 'month', 'radio', 'checkbox', 'file', 'password'].includes(t)) return t as FieldKind;
   return 'text';
+}
+
+/** A dropdown that unlocks once an earlier answer is in (State/Province after Country): filled after it, in page order. */
+const dependent = (el: HTMLElement) => el instanceof HTMLSelectElement || el.getAttribute('role') === 'combobox';
+
+const VAGUE_UPLOAD = /^(attachments?|files?|upload|attach|documents?|choose file|browse)?\W*$/i;
+
+/** An upload's label, or its button's text when the label says nothing (Dayforce: "Attachment:" beside "Import Resume"). */
+function uploadLabel(el: HTMLElement): string {
+  const label = labelFor(el);
+  if (!VAGUE_UPLOAD.test(label)) return label;
+  const button = el.parentElement?.querySelector('button, [role="button"]');
+  return clean(button?.textContent) || label;
 }
 
 let counter = 0;
@@ -164,7 +178,7 @@ const base = (el: HTMLElement) => ({
 export function scan(doc: Document = document): ScannedField[] {
   const fields: ScannedField[] = [];
   const groups = new Map<string, HTMLInputElement[]>();
-  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"]')].filter((el) => !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly && (visible(el) || widgetOf(el)));
+  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"]')].filter((el) => (!(el as HTMLInputElement).disabled || dependent(el)) && !(el as HTMLInputElement).readOnly && (visible(el) || widgetOf(el)));
 
   for (const el of els) {
     if (standalone(el)) {
@@ -193,7 +207,7 @@ export function scan(doc: Document = document): ScannedField[] {
       const options: ScannedOption[] = [...s.options].filter((o) => !o.disabled).map((o) => ({ value: o.value, label: clean(o.textContent) }));
       fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options, value: kind === 'multiselect' ? [...s.selectedOptions].map((o) => o.value) : s.value });
     } else {
-      fields.push({ key: keyOf(el), kind, label: labelFor(el), ...base(el), options: [], value: kind === 'file' || kind === 'password' ? '' : kind === 'checkbox' ? ((el as HTMLInputElement).checked ? 'true' : '') : (el as HTMLInputElement).value || (isCombobox(el) ? chosenOption(el) : '') });
+      fields.push({ key: keyOf(el), kind, label: kind === 'file' ? uploadLabel(el) : labelFor(el), ...base(el), options: [], value: kind === 'file' || kind === 'password' ? '' : kind === 'checkbox' ? ((el as HTMLInputElement).checked ? 'true' : '') : (el as HTMLInputElement).value || (isCombobox(el) ? chosenOption(el) : '') });
     }
   }
 

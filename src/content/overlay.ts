@@ -64,7 +64,8 @@ iframe.ready { opacity: 1; transform: none; pointer-events: auto; }
 
 // Narrows the page so the panel sits beside it, not over it. On narrow windows the panel overlaps instead.
 // shortcut: the page's own position:fixed bars still span the full width, fix per site if one matters.
-const PUSH_CSS = `@media (min-width: 800px) { html { margin-right: 400px !important; } }`;
+// A width, not a margin: some pages (Dayforce) stay full width under a margin.
+const PUSH_CSS = `@media (min-width: 800px) { html { width: calc(100% - 400px) !important; min-width: 0 !important; } }`;
 
 let closePanel: (() => void) | null = null;
 
