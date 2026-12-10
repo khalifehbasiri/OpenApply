@@ -177,6 +177,13 @@ describe('autofill resolution', () => {
     expect(run([field('Mobile Phone')], {}, {}, p)[0].instruction?.alternatives).toEqual(['Canada']);
   });
 
+  it('matches answers forms word differently (Man/Male, decline wordings)', () => {
+    const gender = opts('Select an option', 'Male', 'Female', 'Non-binary', "Don't want to disclose", 'Transgender');
+    expect(matchOption(gender, 'Man')?.label).toBe('Male');
+    expect(matchOption(gender, 'Woman')?.label).toBe('Female');
+    expect(matchOption(gender, 'Decline to self-identify')?.label).toBe("Don't want to disclose");
+  });
+
   it('matches options without substituting different values', () => {
     expect(matchOption(opts("Bachelor's Degree", "Master's Degree"), 'Bachelor')?.label).toBe("Bachelor's Degree");
     expect(matchOption(opts('JavaScript'), 'Java')).toBeNull();
