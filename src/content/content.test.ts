@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 20000 }); // search prompts wait 2s per item
 import { fill, optionScore } from './fill';
 import { looksLikeJobPage } from './detect';
 import { addEntries, openEmptySection } from './entries';

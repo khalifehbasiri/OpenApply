@@ -139,16 +139,13 @@ const key = (el: Element, k: 'Enter' | 'Escape') => {
 };
 
 /** A search prompt that takes one item at a time (Workday skills, school): type it, Enter, Enter, then the next. */
-async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc: Document, timeoutMs: number): Promise<FillResult> {
+async function fillTokens(el: HTMLInputElement, items: string[], k: string): Promise<FillResult> {
   // Every item: type it, Enter to search, then Enter again to confirm the top result (Workday's Skills, School, Field of Study).
   for (const item of items) {
-    const before = new Set(doc.querySelectorAll('[role="option"]'));
     focusIn(el);
     setNativeValue(el, item);
     key(el, 'Enter');
-    // Give the results a moment to load; go on as soon as any appear.
-    for (const start = Date.now(); Date.now() - start < Math.min(timeoutMs, 1500); await sleep(100))
-      if ([...doc.querySelectorAll('[role="option"]')].some((o) => !before.has(o) && visible(o as HTMLElement))) break;
+    await sleep(2000); // give the results time to load before confirming
     focusIn(el);
     key(el, 'Enter');
     await sleep(400);
@@ -206,10 +203,10 @@ async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): 
   for (const start = Date.now(); (el as HTMLInputElement).disabled && Date.now() - start < timeoutMs; ) await sleep(100);
   if ((el as HTMLInputElement).disabled) return { key: ins.key, ok: false, reason: 'Field is still locked: it may need another answer first' };
   // A dropdown without search (Ant Design, showSearch off) keeps its input read-only: open it and click the option.
-  if (el instanceof HTMLInputElement && Array.isArray(ins.value) && !['checkbox', 'radio', 'file'].includes(el.type)) return fillTokens(el, ins.value, ins.key, doc, timeoutMs);
+  if (el instanceof HTMLInputElement && Array.isArray(ins.value) && !['checkbox', 'radio', 'file'].includes(el.type)) return fillTokens(el, ins.value, ins.key);
   // A search prompt without combobox roles (Workday's School, Field of Study): typing alone is not an answer.
   if (el instanceof HTMLInputElement && (el.getAttribute('data-uxi-widget-type') === 'selectinput' || el.getAttribute('aria-haspopup') === 'listbox') && !isCombobox(el))
-    return fillTokens(el, [String(ins.value), ...(ins.alternatives ?? [])].slice(0, 1), ins.key, doc, timeoutMs);
+    return fillTokens(el, [String(ins.value), ...(ins.alternatives ?? [])].slice(0, 1), ins.key);
   if (el instanceof HTMLInputElement && el.readOnly && el.getAttribute('role') === 'combobox') return fillWidget(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : standalone(el) ? el : null;
