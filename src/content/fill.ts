@@ -144,6 +144,8 @@ const chosen = (o: HTMLElement) => !o.isConnected || !visible(o) || o.getAttribu
 async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc: Document, timeoutMs: number): Promise<FillResult> {
   const added: string[] = [];
   for (const item of items) {
+    // Only options drawn after this search are results: Workday draws chosen items (a School, earlier skills) as options too.
+    const before = new Set(doc.querySelectorAll('[role="option"]'));
     focusIn(el);
     setNativeValue(el, item);
     key(el, 'Enter');
@@ -151,7 +153,8 @@ async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc:
     let listed = false;
     for (const start = Date.now(); !picked && Date.now() - start < Math.min(timeoutMs, 2000); await sleep(100)) {
       const { opts } = listFor(el, doc);
-      const shown = opts.length ? opts : [...doc.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+      const fresh = opts.filter((o) => !before.has(o));
+      const shown = (fresh.length ? fresh : [...doc.querySelectorAll<HTMLElement>('[role="option"]')].filter((o) => visible(o) && !before.has(o)));
       listed ||= shown.length > 0;
       const best = bestOption(shown, item);
       if (best && optionScore(best.textContent ?? '', item) >= 80) picked = best;
