@@ -387,9 +387,15 @@ function finalize(field: ScannedField, match: Match, r: ReturnType<typeof toInst
 }
 
 /** Rows for the Prompt Builder: open-ended ones, plus any text box asking a real question that autofill could not answer confidently. */
-export function promptRows(rows: FillRow[]): FillRow[] {
+// A pay field the AI can estimate (not "current salary", which only you know).
+const PAY_FIELD = /\b(salary|salaries|pay|compensation|wage|wages|hourly rate)\b/;
+
+/** Questions for the Prompt Builder. Without pay in the posting, pay fields go too, so the AI can research a number. */
+export function promptRows(rows: FillRow[], postedPay = false): FillRow[] {
   return rows.filter((r) => {
     if (r.status === 'openEnded') return true;
+    const label = normalize(r.field.label);
+    if (!postedPay && r.match.target !== 'ignore' && PAY_FIELD.test(label) && !/\b(current|present|previous|last)\b/.test(label) && !['select', 'radio', 'checkbox', 'checkboxGroup', 'file'].includes(r.field.kind)) return true;
     const asks = (r.field.kind === 'text' || r.field.kind === 'textarea') && looksLikeQuestion(r.field.label) && normalize(r.field.label).length > 15;
     return asks && r.match.target !== 'ignore' && (!r.instruction || r.match.confidence < 0.75);
   });

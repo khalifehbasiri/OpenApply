@@ -69,7 +69,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
   );
   const rows = useMemo(() => (fields ? resolveRows(fields) : []), [fields, resolveRows]);
   const { setQuestions } = p;
-  useEffect(() => setQuestions(promptRows(rows).map((r) => ({ key: r.field.key, frameId: r.field.frameId ?? 0, text: r.field.label, maxLength: r.field.maxLength }))), [rows, setQuestions]);
+  useEffect(() => setQuestions(promptRows(rows, !!p.job?.salary).map((r) => ({ key: r.field.key, frameId: r.field.frameId ?? 0, text: r.field.label, maxLength: r.field.maxLength }))), [rows, setQuestions, p.job?.salary]);
 
   const isSelected = (r: FillRow) => !!r.instruction && (overrides[r.field.key] ?? r.selected);
   const selected = rows.filter(isSelected);
