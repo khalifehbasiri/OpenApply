@@ -2,6 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { emptyProfile, setValue } from '../profile/model';
 import { buildPrompt, parseAnswers } from './builder';
 
+describe('salary questions', () => {
+  const build = (job: Parameters<typeof buildPrompt>[0]['job'], q = 'What is your salary expectations range?') => buildPrompt({ job, profile: emptyProfile(), questions: [q], includeAdditional: false });
+
+  it('uses the posted pay when there is one', () => {
+    const p = build({ title: 'C++ Software Engineer', company: 'Northwind', salary: 'CAD 90,000 – 110,000 per year' });
+    expect(p).toContain('the posting states the pay (CAD 90,000 – 110,000 per year). Answer with a range inside it');
+    expect(p).not.toContain('Glassdoor');
+  });
+
+  it('otherwise asks for real company figures, then realistic market numbers', () => {
+    const p = build({ title: 'C++ Software Engineer', company: 'Northwind', location: 'North Vancouver', country: 'Canada' });
+    expect(p).toContain('real, published pay for C++ Software Engineer at Northwind in North Vancouver, Canada');
+    expect(p).toContain('use a realistic market range for the same title, seniority and location');
+  });
+
+  it('adds nothing for other questions', () => {
+    expect(build({ title: 'Engineer' }, 'Why do you want to work here?')).not.toContain('Salary questions');
+  });
+});
+
 describe('character limits', () => {
   it("tells the AI each box's limit", () => {
     const p = buildPrompt({ job: {}, profile: emptyProfile(), questions: ['Why us?', 'Anything else?'], limits: [500, undefined], includeAdditional: false });
