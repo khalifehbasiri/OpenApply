@@ -176,6 +176,7 @@ function formatMonth(ym: string, field: ScannedField) {
   const [y, m] = ym.split('-');
   const hint = normalize(field.label + ' ' + field.placeholder);
   if (/\byear\b/.test(hint) && !/\bmonth\b/.test(hint)) return y;
+  if (/\bmonth\b/.test(hint) && !/\byear\b|yyyy|\d/.test(hint)) return m; // a box for the month alone (Workday)
   return `${m}/${y}`;
 }
 
@@ -419,11 +420,14 @@ export function promptRows(rows: FillRow[], postedPay = false): FillRow[] {
 
 /** Resolve every field. Repeated canonical fields map to successive records (2nd "Company" -> 2nd job). */
 /** `before`: how many of each field the page already had, so fields of a newly added entry take the next record. */
+/** What a field counts as for taking the next record: a date split in boxes (Workday's "From Month", "From Year") counts each part apart. */
+const slot = (target: string | null | undefined, f: ScannedField) => `${target ?? ''}|${/\b(month|day|year)\s*\*?$/i.exec(f.label)?.[1]?.toLowerCase() ?? ''}`;
+
 export function resolveAll(fields: ScannedField[], matches: Match[], ctx: ResolveContext, before?: Map<string, number>): FillRow[] {
   const seen = new Map<string, number>(before);
   const pageHasPassword = fields.some((f) => f.kind === 'password');
   const rows = fields.map((f, i) => {
-    const t = matches[i].target ?? '';
+    const t = slot(matches[i].target, f);
     const n = seen.get(t) ?? 0;
     seen.set(t, n + 1);
     return resolveField(f, matches[i], ctx, n, pageHasPassword);
@@ -455,7 +459,7 @@ export function sites(profile: Profile): string[] {
 /** A box that just asks for a URL, as each entry of a Websites list does. */
 export const GENERIC_SITE = /^(url|website|web address|link|site)( url)?$/;
 /** How many fields resolved to each target: the starting count for an entry added later. */
-export const targetCounts = (rows: FillRow[]) => rows.reduce((m, r) => m.set(r.match.target ?? '', (m.get(r.match.target ?? '') ?? 0) + 1), new Map<string, number>());
+export const targetCounts = (rows: FillRow[]) => rows.reduce((m, r) => m.set(slot(r.match.target, r.field), (m.get(slot(r.match.target, r.field)) ?? 0) + 1), new Map<string, number>());
 
 const isSiteRow = (r: FillRow) => !!r.match.target?.startsWith('links.') && r.match.target !== 'links.linkedin' && GENERIC_SITE.test(normalize(r.field.label));
 
