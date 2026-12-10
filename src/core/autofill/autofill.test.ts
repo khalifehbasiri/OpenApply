@@ -39,6 +39,30 @@ function run(fields: ScannedField[], job: Partial<JobContext> = {}, settings: Pa
   return resolveAll(fields, matches, ctx);
 }
 
+describe('worked at this company before', () => {
+  const ask = (label: string, extra: Partial<ScannedField>, company?: string, p?: Profile) => run([field(label, extra)], { company }, {}, p)[0];
+
+  it('answers yes or no from your work history, typed or picked', () => {
+    expect(ask('Have you ever been employed by this company?', { kind: 'select', options: opts('Yes', 'No') }, 'Analytical Engines Inc.')).toMatchObject({ status: 'ready', display: 'Yes' });
+    expect(ask('Have you previously worked for Northwind?', { kind: 'radio', options: opts('Yes', 'No') }, 'Northwind')).toMatchObject({ display: 'No' });
+    expect(ask('Have you previously worked for Northwind?', {}, 'Northwind')).toMatchObject({ display: 'No' });
+  });
+
+  it('reads differently worded options', () => {
+    const o = opts('I am a current employee', 'I am a former employee', 'I have never worked here');
+    expect(ask('Are you a current or former employee?', { kind: 'select', options: o }, 'Northwind').display).toBe('I have never worked here');
+    expect(ask('Are you a current or former employee?', { kind: 'select', options: o }, 'Difference Co').display).toBe('I am a current employee');
+    const past = profile();
+    past.lists.work[1].end = '2020-05';
+    expect(ask('Are you a current or former employee?', { kind: 'select', options: o }, 'Difference', past).display).toBe('I am a former employee');
+  });
+
+  it('finds a past employer named in the question when the company is unknown', () => {
+    expect(ask('Have you ever worked at Difference Co?', { kind: 'radio', options: opts('Yes', 'No') })).toMatchObject({ display: 'Yes' });
+    expect(ask('Have you previously worked for this company?', { kind: 'radio', options: opts('Yes', 'No') })).toMatchObject({ status: 'empty' });
+  });
+});
+
 describe('autofill resolution', () => {
   it('fills basic fields and selects them for filling', () => {
     const [first, email] = run([field('First name'), field('Email')]);
