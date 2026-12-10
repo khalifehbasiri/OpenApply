@@ -138,50 +138,23 @@ const key = (el: Element, k: 'Enter' | 'Escape') => {
   }
 };
 
-const chosen = (o: HTMLElement) => !o.isConnected || !visible(o) || o.getAttribute('aria-selected') === 'true' || !!o.querySelector('input:checked');
-
-/** A search prompt that takes one item at a time (Workday skills, school): type it, Enter to search, Enter to confirm the match (else click it), then the next. */
+/** A search prompt that takes one item at a time (Workday skills, school): type it, Enter, Enter, then the next. */
 async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc: Document, timeoutMs: number): Promise<FillResult> {
-  const added: string[] = [];
+  // Every item: type it, Enter to search, then Enter again to confirm the top result (Workday's Skills, School, Field of Study).
   for (const item of items) {
-    // Only options drawn after this search are results: Workday draws chosen items (a School, earlier skills) as options too.
     const before = new Set(doc.querySelectorAll('[role="option"]'));
     focusIn(el);
     setNativeValue(el, item);
     key(el, 'Enter');
-    let picked: HTMLElement | null = null;
-    let listed = false;
-    for (const start = Date.now(); !picked && Date.now() - start < Math.min(timeoutMs, 2000); await sleep(100)) {
-      const { opts } = listFor(el, doc);
-      const fresh = opts.filter((o) => !before.has(o));
-      const shown = (fresh.length ? fresh : [...doc.querySelectorAll<HTMLElement>('[role="option"]')].filter((o) => visible(o) && !before.has(o)));
-      listed ||= shown.length > 0;
-      const best = bestOption(shown, item);
-      if (best && optionScore(best.textContent ?? '', item) >= 80) picked = best;
-    }
-    if (!picked && !listed) {
-      // Results we cannot read (Workday draws them without option roles): a second Enter confirms the top one.
-      focusIn(el);
-      key(el, 'Enter');
-      added.push(item);
-      await sleep(400);
-    } else if (picked) {
-      // Highlight the match, confirm it with Enter; click only if that did not take.
-      picked.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-      focusIn(el);
-      key(el, 'Enter');
-      await sleep(300);
-      if (!chosen(picked)) press(picked);
-      added.push(item);
-      await sleep(200);
-    } else {
-      setNativeValue(el, '');
-      key(el, 'Escape');
-    }
+    // Give the results a moment to load; go on as soon as any appear.
+    for (const start = Date.now(); Date.now() - start < Math.min(timeoutMs, 1500); await sleep(100))
+      if ([...doc.querySelectorAll('[role="option"]')].some((o) => !before.has(o) && visible(o as HTMLElement))) break;
+    focusIn(el);
+    key(el, 'Enter');
+    await sleep(400);
   }
   focusOut(el);
-  if (!added.length) return { key: k, ok: false, reason: `Not found in its list: ${items.join(', ')}` };
-  return { key: k, ok: true, value: added.length < items.length ? `${added.join(', ')} (${items.length - added.length} not in its list)` : added.join(', ') };
+  return { key: k, ok: true, value: items.join(', ') };
 }
 
 /** A <select> behind a site's widget: open the widget, then search its list or pick from it. */

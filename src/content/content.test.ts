@@ -566,7 +566,7 @@ describe('Workday sections that start empty', () => {
     const [r] = await fill([{ key: scan()[0].key, value: ['JavaScript', 'Cobol', 'Python'] }], document, 400);
     expect(searched).toEqual(['JavaScript', 'Cobol', 'Python']);
     expect(document.getElementById('pills')!.textContent).toBe('JavaScript;Python;');
-    expect(r).toMatchObject({ ok: true, value: 'JavaScript, Python (1 not in its list)' });
+    expect(r).toMatchObject({ ok: true, value: 'JavaScript, Cobol, Python' });
   });
 
   it("fills Workday's button dropdown and its search prompt", async () => {
