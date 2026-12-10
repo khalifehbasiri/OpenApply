@@ -105,7 +105,10 @@ function nearbyText(el: HTMLElement): string {
 }
 
 function groupLabel(el: HTMLElement): string {
-  const group = el.closest('fieldset, [role="radiogroup"], [role="group"]');
+  let group = el.closest('fieldset, [role="radiogroup"], [role="group"]');
+  // A fieldset around a whole questionnaire (Dayforce) titles every question alike: only a group of this question's own options counts.
+  const name = (el as HTMLInputElement).name;
+  if (group && name && [...group.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')].some((i) => i.name && i.name !== name)) group = null;
   if (!group) return nearbyText(el.closest('label') ?? el) || labelFor(el);
   const legend = group.querySelector(':scope > legend');
   return textOf(legend) || clean(group.getAttribute('aria-label')) || clean(group.getAttribute('aria-labelledby') ? textOf(el.ownerDocument.getElementById(group.getAttribute('aria-labelledby')!)) : '') || nearbyText(group as HTMLElement);
@@ -178,7 +181,7 @@ const base = (el: HTMLElement) => ({
 export function scan(doc: Document = document): ScannedField[] {
   const fields: ScannedField[] = [];
   const groups = new Map<string, HTMLInputElement[]>();
-  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"]')].filter((el) => (!(el as HTMLInputElement).disabled || dependent(el)) && !(el as HTMLInputElement).readOnly && (visible(el) || widgetOf(el)));
+  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"]')].filter((el) => (!(el as HTMLInputElement).disabled || dependent(el)) && (!(el as HTMLInputElement).readOnly || el.getAttribute('role') === 'combobox') && (visible(el) || widgetOf(el)));
 
   for (const el of els) {
     if (standalone(el)) {
