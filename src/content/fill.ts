@@ -138,13 +138,21 @@ async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc:
     setNativeValue(el, item);
     key(el, 'Enter');
     let picked: HTMLElement | null = null;
-    for (const start = Date.now(); !picked && Date.now() - start < timeoutMs; await sleep(100)) {
+    let listed = false;
+    for (const start = Date.now(); !picked && Date.now() - start < Math.min(timeoutMs, 2000); await sleep(100)) {
       const { opts } = listFor(el, doc);
       const shown = opts.length ? opts : [...doc.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+      listed ||= shown.length > 0;
       const best = bestOption(shown, item);
       if (best && optionScore(best.textContent ?? '', item) >= 80) picked = best;
     }
-    if (picked) {
+    if (!picked && !listed) {
+      // Results we cannot read (Workday draws them without option roles): a second Enter confirms the top one.
+      el.focus();
+      key(el, 'Enter');
+      added.push(item);
+      await sleep(400);
+    } else if (picked) {
       // Highlight the match, confirm it with Enter; click only if that did not take.
       picked.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       el.focus();
