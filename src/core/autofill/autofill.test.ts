@@ -6,7 +6,8 @@ import { emptyProfile, setValue } from '../profile/model';
 import type { Profile } from '../profile/types';
 import { recognize } from '../recognition/recognize';
 import { DEFAULT_SETTINGS, type Settings } from '../settings';
-import { applyPattern, matchOption, promptRows, resolveAll, type JobContext } from './resolve';
+import { otherRegionForm } from '../registry/countries';
+import { applyPattern, matchOption, missingEntries, promptRows, resolveAll, type JobContext } from './resolve';
 
 let n = 0;
 const field = (label: string, extra: Partial<ScannedField> = {}): ScannedField => ({ key: `oa${++n}`, kind: 'text', label, name: '', placeholder: '', autocomplete: '', context: '', options: [], required: false, value: '', ...extra });
@@ -102,6 +103,30 @@ describe('Prompt Builder questions', () => {
     const rows = run([field('Current Salary'), field('Expected Salary'), field('Desired pay'), field('Currency', { kind: 'select', options: opts('CAD', 'INR') })]);
     expect(promptRows(rows).map((r) => r.field.label)).toEqual(['Expected Salary', 'Desired pay']);
     expect(promptRows(rows, true)).toEqual([]);
+  });
+});
+
+describe('Dayforce-style forms', () => {
+  it('picks a dialing code by the phone country, and offers the other spelling of a province', () => {
+    let p = setValue(profile(), 'contact.phoneCountry', 'CA');
+    p = setValue(p, 'address.region', 'ON');
+    const rows = run([field('Country dialing code'), field('State/Province')], {}, {}, p);
+    expect(rows[0].instruction?.value).toBe('Canada');
+    expect(rows[1].instruction).toMatchObject({ value: 'ON', alternatives: ['Ontario'] });
+    expect(otherRegionForm('Ontario')).toBe('ON');
+  });
+
+  it('puts the resume only in the last upload box for it', () => {
+    const docs: DocumentMeta[] = [{ id: 'd1', name: 'resume.pdf', kind: 'resume', mime: 'application/pdf', size: 1, importedAt: '', modifiedAt: '', version: 1, tags: [], roles: [], isDefault: true }];
+    const fields = [field('Import Resume', { kind: 'file' }), field('Resume', { kind: 'file' })];
+    const ctx = { profile: profile(), settings: DEFAULT_SETTINGS, job: { host: 'x' }, kb: emptyKB(), docs, answers: [] };
+    const rows = resolveAll(fields, fields.map((f) => recognize(f, { kb: ctx.kb, host: 'x', custom: [] })), ctx);
+    expect(rows.map((r) => [r.status, !!r.instruction])).toEqual([['skipped', false], [expect.not.stringMatching('skipped'), true]]);
+  });
+
+  it('counts the job entries a page is missing', () => {
+    const rows = run([field('Position Title'), field('Employer Name'), field('School')]);
+    expect(missingEntries(rows, profile())).toEqual([{ section: 'work', key: rows[0].field.key, frameId: 0, add: 1, words: expect.any(String) }]);
   });
 });
 

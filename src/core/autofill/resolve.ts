@@ -6,7 +6,7 @@ import { asBullets, isEmpty, records, valueOf } from '../profile/model';
 import type { Profile, Rec, Value } from '../profile/types';
 import type { Match } from '../recognition/recognize';
 import { hasPhrase, looksLikeQuestion, normalize, stem } from '../recognition/text';
-import { COUNTRY_CURRENCY, countriesIn, countryName, toCountryCode } from '../registry/countries';
+import { COUNTRY_CURRENCY, countriesIn, countryName, otherRegionForm, toCountryCode } from '../registry/countries';
 import { getField, getSection, policyOf, type FieldDef } from '../registry/fields';
 import { lookupSkill } from '../registry/skills';
 import type { Settings } from '../settings';
@@ -255,6 +255,7 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
     } else {
       // Each saved answer in turn (a race list tries every entry), then the second choice.
       const answers = [value, second].filter((v): v is Value => !isEmpty(v)).flatMap((v) => (Array.isArray(v) ? v.map(String) : [asText(def ?? ({ type: 'text' } as FieldDef), v)]));
+      if (def?.id === 'address.region') answers.push(...answers.map(otherRegionForm).filter((x): x is string => !!x));
       opt = answers.map((a) => matchOption(field.options, a)).find(Boolean) ?? null;
     }
     return opt ? { instruction: { key, value: opt.value }, display: opt.label } : { note: `No option matches "${asText(def ?? ({ type: 'text' } as FieldDef), value)}"` };
@@ -285,6 +286,8 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
   }
   if (field.kind === 'number' && !Number.isFinite(Number(text))) return { note: 'Field expects a number' };
   let alternatives = second && !isEmpty(second) ? (Array.isArray(second) ? second.map(String) : [asText(def!, second)]) : undefined;
+  const region = def?.id === 'address.region' ? otherRegionForm(text) : undefined;
+  if (region) alternatives = [...(alternatives ?? []), region];
   if (def?.id === 'contact.phone') {
     // A phone label can also sit on the country-code dropdown beside the box: offer that list the phone's country.
     const contact = ctx.profile.data.contact ?? {};
@@ -368,6 +371,11 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
   } else if (def.section === 'references' && !records(profile, 'references')[index]?.canShare) {
     return row(field, match, 'skipped', { note: 'Reference has not given permission to share' });
   } else value = valueOf(profile, def.id, index);
+  // A dialing-code dropdown lists countries ("CA +1 Canada"): the phone's country finds it when no code is saved.
+  if (def.id === 'contact.phoneCountryCode' && isEmpty(value) && field.kind === 'text' && !isEmpty(profile.data.contact?.phoneCountry)) {
+    value = countryName(String(profile.data.contact.phoneCountry));
+    note = 'Picked by your phone number country';
+  }
 
   if (isEmpty(value)) return row(field, match, 'empty', { note: `No ${def.label.toLowerCase()} saved` });
   const r = toInstruction(field, def, value, ctx, def.id === 'skills.all' ? records(profile, 'skills') : undefined, prefer);
@@ -405,10 +413,32 @@ export function promptRows(rows: FillRow[], postedPay = false): FillRow[] {
 export function resolveAll(fields: ScannedField[], matches: Match[], ctx: ResolveContext): FillRow[] {
   const seen = new Map<string, number>();
   const pageHasPassword = fields.some((f) => f.kind === 'password');
-  return fields.map((f, i) => {
+  const rows = fields.map((f, i) => {
     const t = matches[i].target ?? '';
     const n = seen.get(t) ?? 0;
     seen.set(t, n + 1);
     return resolveField(f, matches[i], ctx, n, pageHasPassword);
+  });
+  // Two uploads for one document (Dayforce's "Import Resume" at the top re-reads it into the form): only the last gets it.
+  return rows.map((r, i) =>
+    r.docId && rows.slice(i + 1).some((x) => x.docId && x.match.target === r.match.target)
+      ? { ...r, status: 'skipped' as RowStatus, selected: false, instruction: undefined, note: 'The same file goes in the upload box further down' }
+      : r,
+  );
+}
+
+// Words a repeatable section's Add button uses ("Add Employment History", "Add another school").
+const ENTRY_SECTIONS: Record<string, string> = { work: 'employ|work|experience|job|position|career', education: 'educat|school|degree|academic|qualification' };
+
+/** List sections whose page shows fewer entries than you saved, with a field of the first entry to find the Add button from. */
+export function missingEntries(rows: FillRow[], profile: Profile): { section: string; key: string; frameId: number; add: number; words: string }[] {
+  return Object.entries(ENTRY_SECTIONS).flatMap(([section, words]) => {
+    const inSection = rows.filter((r) => r.match.target?.startsWith(`${section}.`));
+    if (!inSection.length) return [];
+    const counts = new Map<string, number>();
+    for (const r of inSection) counts.set(r.match.target!, (counts.get(r.match.target!) ?? 0) + 1);
+    const shown = Math.max(...counts.values());
+    const add = records(profile, section).length - shown;
+    return add > 0 ? [{ section, key: inSection[0].field.key, frameId: inSection[0].field.frameId ?? 0, add, words }] : [];
   });
 }

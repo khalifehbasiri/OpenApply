@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScannedField } from '../content/types';
 import { findApplication, intentOf, upsertApplication, type SavedAnswer } from '../core/applications';
-import { promptRows, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
+import { missingEntries, promptRows, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
 import { loadBody } from '../core/documents/documents';
 import { addFormatRule, addMapping, classifyEdits, displayValue, fromDisplay, type EditSuggestion } from '../core/learning/learn';
 import { newId, now, records, setValue } from '../core/profile/model';
@@ -14,7 +14,7 @@ import { DocumentViewer } from '../ui/DocumentViewer';
 import type { DocumentMeta } from '../core/documents/documents';
 import { usePanel } from './context';
 import { MappingPicker, type Scope } from './MappingPicker';
-import { fillTab, revealField, scanTab } from './page';
+import { addEntriesTab, fillTab, revealField, scanTab } from './page';
 
 const GROUPS: [RowStatus, string][] = [
   ['ready', 'Ready to fill'],
@@ -85,10 +85,18 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
     setBusy(false);
   };
 
+  /** Scan, first opening one entry per saved job and school where the page has an Add button for them. */
+  const scanAll = async (tabId: number) => {
+    const fs = await scanTab(tabId);
+    let added = 0;
+    for (const m of missingEntries(resolveRows(fs), p.profile.data)) added += await addEntriesTab(tabId, m.frameId, m.key, m.add, m.words);
+    return added ? scanTab(tabId) : fs;
+  };
+
   const scan = () =>
     run(async () => {
       if (!tabId) return;
-      setFields(await scanTab(tabId));
+      setFields(await scanAll(tabId));
       setOverrides({});
       setFilled(new Map());
       setFailures({});
@@ -121,7 +129,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
   const autofill = () =>
     run(async () => {
       if (!tabId) return;
-      const fs = await scanTab(tabId);
+      const fs = await scanAll(tabId);
       setFields(fs);
       setOverrides({});
       setFilled(new Map());

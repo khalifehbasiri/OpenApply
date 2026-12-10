@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fill, optionScore } from './fill';
 import { looksLikeJobPage } from './detect';
+import { addEntries } from './entries';
 import { expandSections, openSections } from './expand';
 import { extractJob } from './job';
 import { scan } from './scan';
@@ -427,6 +428,56 @@ describe('JazzHR forms (applytojob.com)', () => {
     expect(document.getElementById('upload-wrapper')!.style.display).toBe('block');
     expect(attached).toBe(true); // shown first, then attached
     expect(submitted).toBe(false);
+  });
+});
+
+describe('Dayforce forms (Ant Design)', () => {
+  // Trimmed from jobs.dayforcehcm.com.
+  const antSelect = (id: string, label: string, disabled = false) =>
+    `<div><label for="${id}">${label}</label><div class="ant-select"><span><input id="${id}" role="combobox" type="search" aria-autocomplete="list" aria-controls="${id}_list" aria-expanded="false" ${disabled ? 'disabled' : ''} autocomplete="off"></span></div></div>`;
+  const FORM = `<main>
+    <div><label for="r1">Attachment:</label><span><input id="r1" type="file" style="display: none"><button type="button"><span>Import Resume</span></button></span></div>
+    ${antSelect('country', 'Country')}${antSelect('state', 'State/Province', true)}
+    <div test-id="work-history"><h2>Employment History</h2><button type="button"><span>Add Employment History</span></button>
+      <form id="workHistory-0"><label for="t0">Position Title</label><input id="t0"></form></div>
+    <div test-id="education"><h2>Education History</h2><button type="button"><span>Add Education History</span></button>
+      <form><label for="s0">School</label><input id="s0"></form></div>
+    <input type="search" placeholder="Search jobs">
+  </main><div id="lists"></div>`;
+
+  beforeEach(() => (document.body.innerHTML = FORM));
+
+  it('scans type=search dropdowns (even locked ones) and names an "Attachment:" upload by its button', () => {
+    expect(scan().map((f) => [f.kind, f.label])).toEqual([
+      ['file', 'Import Resume'],
+      ['text', 'Country'],
+      ['text', 'State/Province'],
+      ['text', 'Position Title'],
+      ['text', 'School'],
+    ]);
+  });
+
+  it('waits for a locked dropdown to unlock before filling it', async () => {
+    const state = document.getElementById('state') as HTMLInputElement;
+    state.addEventListener('input', () => {
+      document.getElementById('lists')!.innerHTML = `<div id="state_list" role="listbox"><div role="option">Ontario</div></div>`;
+    });
+    setTimeout(() => (state.disabled = false), 200);
+    const [r] = await fill([{ key: scan()[2].key, value: 'Ontario' }], document, 1500);
+    expect(r).toMatchObject({ ok: true, value: 'Ontario' });
+  });
+
+  it("clicks only the section's own Add button", async () => {
+    const work = scan().find((f) => f.label === 'Position Title')!;
+    const clicks: string[] = [];
+    document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => clicks.push(b.textContent!)));
+    expect(await addEntries(work.key, 2, 'employ|work')).toBe(2);
+    expect(clicks).toEqual(['Add Employment History', 'Add Employment History']);
+  });
+
+  it('matches a country inside a dialing-code option', () => {
+    expect(optionScore('CA +1 Canada', 'Canada')).toBeGreaterThan(0);
+    expect(optionScore('Yes, if needed', 'No')).toBe(0);
   });
 });
 

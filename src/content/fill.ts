@@ -27,6 +27,7 @@ export function optionScore(option: string, wanted: string): number {
   }
   if (o.startsWith(`${w} `)) return 80; // "Yes" fits "Yes, I will need sponsorship"
   if (w.startsWith(`${o} `)) return 60;
+  if (w.length >= 4 && ` ${o} `.includes(` ${w} `)) return 40; // "Canada" fits "CA +1 Canada"
   return 0;
 }
 
@@ -157,10 +158,12 @@ function revealUpload(el: HTMLInputElement) {
 
 const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillResult | Promise<FillResult> {
+async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): Promise<FillResult> {
   const el = elementFor(ins.key, doc);
   if (!el) return { key: ins.key, ok: false, reason: 'Field is no longer on the page' };
   if (el instanceof HTMLInputElement && el.type === 'password') return { key: ins.key, ok: false, reason: 'Password fields are never filled' };
+  for (const start = Date.now(); (el as HTMLInputElement).disabled && Date.now() - start < timeoutMs; ) await sleep(100);
+  if ((el as HTMLInputElement).disabled) return { key: ins.key, ok: false, reason: 'Field is still locked: it may need another answer first' };
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : standalone(el) ? el : null;
   if (widget) return fillWidget(widget, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
