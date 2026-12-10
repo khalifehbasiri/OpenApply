@@ -371,6 +371,11 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
   } else if (def.section === 'references' && !records(profile, 'references')[index]?.canShare) {
     return row(field, match, 'skipped', { note: 'Reference has not given permission to share' });
   } else value = valueOf(profile, def.id, index);
+  // Each "URL" box of a Websites list takes the next site you saved.
+  if (def.section === 'links' && def.id !== 'links.linkedin' && GENERIC_SITE.test(normalize(field.label))) {
+    value = sites(profile)[occurrence];
+    note = 'Your next saved website';
+  }
   // A dialing-code dropdown lists countries ("CA +1 Canada"): the phone's country finds it when no code is saved.
   if (def.id === 'contact.phoneCountryCode' && isEmpty(value) && field.kind === 'text' && !isEmpty(profile.data.contact?.phoneCountry)) {
     value = countryName(String(profile.data.contact.phoneCountry));
@@ -427,18 +432,43 @@ export function resolveAll(fields: ScannedField[], matches: Match[], ctx: Resolv
   );
 }
 
-// Words a repeatable section's Add button uses ("Add Employment History", "Add another school").
-const ENTRY_SECTIONS: Record<string, string> = { work: 'employ|work|experience|job|position|career', education: 'educat|school|degree|academic|qualification' };
+// Words a repeatable section's heading or Add button uses ("Add Employment History", "Work Experience").
+const ENTRY_SECTIONS: Record<string, string> = {
+  work: 'employ|\bwork|experience|\bjob|position|career',
+  education: 'educat|school|degree|academic',
+  certifications: 'certif|licen',
+  languages: 'language',
+  websites: 'website|web site|\burls?\b|\blinks\b',
+};
+
+/** Personal sites beyond LinkedIn, for a "Websites" list: GitHub, portfolio, website, GitLab, then your other links. */
+export function sites(profile: Profile): string[] {
+  const own = ['github', 'portfolio', 'website', 'gitlab'].map((k) => profile.data.links?.[k]);
+  const other = records(profile, 'customLinks').map((r) => r.url);
+  return [...new Set([...own, ...other].filter((v): v is string => typeof v === 'string' && !!v.trim()))];
+}
+
+/** A box that just asks for a URL, as each entry of a Websites list does. */
+export const GENERIC_SITE = /^(url|website|web address|link|site)( url)?$/;
+const isSiteRow = (r: FillRow) => !!r.match.target?.startsWith('links.') && r.match.target !== 'links.linkedin' && GENERIC_SITE.test(normalize(r.field.label));
+
+const entryRows = (rows: FillRow[], section: string) => (section === 'websites' ? rows.filter(isSiteRow) : rows.filter((r) => r.match.target?.startsWith(`${section}.`)));
+const saved = (profile: Profile, section: string) => (section === 'websites' ? sites(profile).length : records(profile, section).length);
+
+/** Sections you have records for that show no entry at all (Workday shows only "Add"): open one with the Add button under their heading. */
+export function emptyEntrySections(rows: FillRow[], profile: Profile): string[] {
+  return Object.entries(ENTRY_SECTIONS).filter(([section]) => saved(profile, section) > 0 && !entryRows(rows, section).length).map(([, words]) => words);
+}
 
 /** List sections whose page shows fewer entries than you saved, with a field of the first entry to find the Add button from. */
 export function missingEntries(rows: FillRow[], profile: Profile): { section: string; key: string; frameId: number; add: number; words: string }[] {
   return Object.entries(ENTRY_SECTIONS).flatMap(([section, words]) => {
-    const inSection = rows.filter((r) => r.match.target?.startsWith(`${section}.`));
+    const inSection = entryRows(rows, section);
     if (!inSection.length) return [];
     const counts = new Map<string, number>();
     for (const r of inSection) counts.set(r.match.target!, (counts.get(r.match.target!) ?? 0) + 1);
     const shown = Math.max(...counts.values());
-    const add = records(profile, section).length - shown;
+    const add = saved(profile, section) - shown;
     return add > 0 ? [{ section, key: inSection[0].field.key, frameId: inSection[0].field.frameId ?? 0, add, words }] : [];
   });
 }

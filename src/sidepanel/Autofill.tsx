@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScannedField } from '../content/types';
 import { findApplication, intentOf, upsertApplication, type SavedAnswer } from '../core/applications';
-import { missingEntries, promptRows, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
+import { emptyEntrySections, missingEntries, promptRows, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
 import { loadBody } from '../core/documents/documents';
 import { addFormatRule, addMapping, classifyEdits, displayValue, fromDisplay, type EditSuggestion } from '../core/learning/learn';
 import { newId, now, records, setValue } from '../core/profile/model';
@@ -14,7 +14,7 @@ import { DocumentViewer } from '../ui/DocumentViewer';
 import type { DocumentMeta } from '../core/documents/documents';
 import { usePanel } from './context';
 import { MappingPicker, type Scope } from './MappingPicker';
-import { addEntriesTab, fillTab, revealField, scanTab } from './page';
+import { addEntriesTab, fillTab, openEmptySectionTab, revealField, scanTab } from './page';
 
 const GROUPS: [RowStatus, string][] = [
   ['ready', 'Ready to fill'],
@@ -87,7 +87,14 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
 
   /** Scan, first opening one entry per saved job and school where the page has an Add button for them. */
   const scanAll = async (tabId: number) => {
-    const fs = await scanTab(tabId);
+    let fs = await scanTab(tabId);
+    // Sections with no entry yet first (Workday shows only "Add"), then the rest from each section's first entry.
+    let opened = false;
+    for (const words of emptyEntrySections(resolveRows(fs), p.profile.data)) opened = (await openEmptySectionTab(tabId, words)) || opened;
+    if (opened) {
+      await new Promise((r) => setTimeout(r, 800)); // let the new entries render
+      fs = await scanTab(tabId);
+    }
     let added = 0;
     for (const m of missingEntries(resolveRows(fs), p.profile.data)) added += await addEntriesTab(tabId, m.frameId, m.key, m.add, m.words);
     return added ? scanTab(tabId) : fs;

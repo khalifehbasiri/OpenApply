@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fill, optionScore } from './fill';
 import { looksLikeJobPage } from './detect';
-import { addEntries } from './entries';
+import { addEntries, openEmptySection } from './entries';
 import { expandSections, openSections } from './expand';
 import { extractJob } from './job';
 import { scan } from './scan';
@@ -502,6 +502,29 @@ describe('Dayforce forms (Ant Design)', () => {
   it('matches a country inside a dialing-code option', () => {
     expect(optionScore('CA +1 Canada', 'Canada')).toBeGreaterThan(0);
     expect(optionScore('Yes, if needed', 'No')).toBe(0);
+  });
+});
+
+describe('Workday sections that start empty', () => {
+  const section = (title: string, label: string) => `<div role="group"><h3>${title}</h3><p>If you do not wish to enter the information required, please click on the delete button.</p><button type="button" aria-label="${label}">Add</button></div>`;
+
+  beforeEach(() => {
+    document.body.innerHTML = `<h2>My Experience</h2>${section('Work Experience', 'Add Work Experience')}${section('Education', 'Add Education')}${section('Websites', 'Add Websites')}
+      <div><h3>Resume/CV</h3><label for="up">Upload a file (5MB max)</label><div><input type="file" id="up"><button type="button">Select files</button></div></div>
+      <div><h3>Social Network URLs</h3><label for="li">LinkedIn</label><input id="li"></div>`;
+  });
+
+  it("clicks the Add button under the matching heading, never another section's", () => {
+    const clicked: string[] = [];
+    document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => clicked.push(b.getAttribute('aria-label') ?? b.textContent!)));
+    expect(openEmptySection('website|web site|\\burls?\\b')).toBe(true);
+    expect(openEmptySection('educat|school')).toBe(true);
+    expect(openEmptySection('certif|licen')).toBe(false);
+    expect(clicked).toEqual(['Add Websites', 'Add Education']);
+  });
+
+  it('names a generic upload by its section heading', () => {
+    expect(scan().find((f) => f.kind === 'file')?.label).toBe('Resume/CV');
   });
 });
 

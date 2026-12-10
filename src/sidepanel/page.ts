@@ -3,7 +3,7 @@ import type { FillInstruction, FillResult, JobPosting, ScannedField } from '../c
 import { mergeFrames } from '../core/job/recent';
 import { isFramed } from '../ui/editor-link';
 
-type Api = { scan: () => Promise<ScannedField[]>; addEntries: (k: string, n: number, w: string) => Promise<number>; fill: (i: FillInstruction[]) => Promise<FillResult[]>; reveal: (k: string) => boolean; job: () => JobPosting; openEditor: (url: string) => Promise<boolean> };
+type Api = { scan: () => Promise<ScannedField[]>; addEntries: (k: string, n: number, w: string) => Promise<number>; openEmptySection: (w: string) => boolean; fill: (i: FillInstruction[]) => Promise<FillResult[]>; reveal: (k: string) => boolean; job: () => JobPosting; openEditor: (url: string) => Promise<boolean> };
 type Win = { __openapply?: Api };
 
 export class PageError extends Error {}
@@ -40,6 +40,12 @@ export async function jobFromTab(tabId: number): Promise<JobPosting | null> {
 export async function addEntriesTab(tabId: number, frameId: number, key: string, times: number, words: string): Promise<number> {
   const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func: (k: string, n: number, w: string) => (globalThis as Win).__openapply?.addEntries(k, n, w) ?? 0, args: [key, times, words] });
   return (r?.result as number | undefined) ?? 0;
+}
+
+/** Click the Add button of a section that has no entry yet, in whichever frame has it. */
+export async function openEmptySectionTab(tabId: number, words: string): Promise<boolean> {
+  const results = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: (w: string) => (globalThis as Win).__openapply?.openEmptySection(w) ?? false, args: [words] });
+  return results.some((r) => r.result === true);
 }
 
 /** Write approved values, frame by frame. Returns one result per instruction. */

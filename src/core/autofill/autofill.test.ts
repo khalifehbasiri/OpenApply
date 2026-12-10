@@ -7,7 +7,7 @@ import type { Profile } from '../profile/types';
 import { recognize } from '../recognition/recognize';
 import { DEFAULT_SETTINGS, type Settings } from '../settings';
 import { otherRegionForm } from '../registry/countries';
-import { applyPattern, matchOption, missingEntries, promptRows, resolveAll, type JobContext } from './resolve';
+import { applyPattern, emptyEntrySections, matchOption, missingEntries, promptRows, resolveAll, type JobContext } from './resolve';
 
 let n = 0;
 const field = (label: string, extra: Partial<ScannedField> = {}): ScannedField => ({ key: `oa${++n}`, kind: 'text', label, name: '', placeholder: '', autocomplete: '', context: '', options: [], required: false, value: '', ...extra });
@@ -120,6 +120,15 @@ describe('Dayforce-style forms', () => {
     const p = setValue(profile(), 'contact.preferredMethod', 'Mobile phone');
     const rows = run([field('Confirm Email Address'), field('Preferred Contact Method', { kind: 'select', options: opts('Email', 'Mobile Phone', 'Home Phone') })], {}, {}, p);
     expect(rows.map((r) => [r.status, r.display])).toEqual([['ready', 'ada@example.com'], ['ready', 'Mobile Phone']]);
+  });
+
+  it('opens empty sections you have records for, and gives each Websites URL box the next site', () => {
+    let p = setValue(profile(), 'links.github', 'https://github.com/ada');
+    p = setValue(p, 'links.portfolio', 'https://ada.dev');
+    expect(emptyEntrySections(run([field('First Name')], {}, {}, p), p)).toEqual([expect.stringContaining('employ'), expect.stringContaining('website')]);
+    const rows = run([field('URL', { context: 'Websites' }), field('URL', { context: 'Websites' }), field('LinkedIn')], {}, {}, p);
+    expect(rows.slice(0, 2).map((r) => r.instruction?.value)).toEqual(['https://github.com/ada', 'https://ada.dev']);
+    expect(missingEntries(rows.slice(0, 1), p)).toEqual([expect.objectContaining({ section: 'websites', add: 1 })]);
   });
 
   it('puts the resume only in the last upload box for it', () => {
