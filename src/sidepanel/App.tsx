@@ -18,7 +18,7 @@ import { Autofill } from './Autofill';
 import { PanelCtx, type PanelData } from './context';
 import { JobCard } from './JobCard';
 import { activeTab, jobFromTab } from './page';
-import { pickJob, recallJob, rememberJob } from '../core/job/recent';
+import { isPosting, pickJob, recallJob, rememberJob } from '../core/job/recent';
 import { Prompt } from './Prompt';
 import { openDashboard, openEditor } from './windows';
 
@@ -86,7 +86,7 @@ function Panel() {
     if (!tab?.id || !settings.detectJobs || !/^https?:/.test(tab.url ?? '')) return;
     try {
       const here = await jobFromTab(tab.id);
-      if (here?.source === 'json-ld') void rememberJob(tab.id, here);
+      if (here && isPosting(here)) void rememberJob(tab.id, here);
       const j = pickJob(here, await recallJob(tab));
       setJob(j);
       if (j?.countries.length === 1) setJobCountry(j.countries[0]);

@@ -119,6 +119,16 @@ describe('job extraction', () => {
     document.head.innerHTML = `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Data Engineer', description: '<h2>About the role</h2><p>Build pipelines.</p><ul><li>Python</li><li>SQL</li></ul>' })}</script>`;
     expect(extractJob(document, 'https://jobs.example.com/1').description).toBe('About the role\nBuild pipelines.\n- Python\n- SQL');
   });
+
+  it("reads the country from a posting's location line when there is no JSON-LD, but never from a form", () => {
+    document.head.innerHTML = '';
+    document.body.innerHTML = '<main><h1>C++ Software Engineer</h1><p>We sell to clients in the United States and Europe, from our office.</p><div>Engineering</div><div>North Vancouver, Canada</div></main>';
+    // jsdom has no innerText, so lines come from the text content split on these breaks.
+    document.querySelectorAll('main > *').forEach((e) => e.append('\n'));
+    expect(extractJob(document, 'https://ats.example.com/jobs/1').countries).toEqual(['CA']);
+    document.body.innerHTML = '<main><form><input name="phone"><div>Other - Outside Canada</div></form></main>';
+    expect(extractJob(document, 'https://ats.example.com/jobs/1/apply').countries).toEqual([]);
+  });
 });
 
 describe('job page detection', () => {
@@ -321,6 +331,53 @@ describe('dropdowns drawn over a hidden select (iCIMS)', () => {
     ]);
     expect([country.selectedOptions[0].text, consent.selectedOptions[0].text]).toEqual(['Canada', 'No']);
     expect(scan(document).find((f) => f.label === 'Country')?.value).toBe('Canada');
+  });
+});
+
+describe('Rippling forms', () => {
+  // Trimmed from ats.rippling.com: question text several divs above its box, a <div role=combobox> with no form control,
+  // and file inputs inside a label named by aria-labelledby.
+  const FORM = `<form>
+    <div><span id="f4-label">Résumé</span><div id="sr6">Total 0 file selected</div>
+      <label aria-labelledby="sr6 f4-label"><input type="file" accept=".pdf"><button type="button">Drop or select (.doc / .docx / .pdf)</button></label></div>
+    <div><span id="f51-label">Cover letter</span>
+      <label aria-labelledby="f51-label"><input type="file" accept=".pdf"><button type="button">Drop or select (.doc / .docx / .pdf)</button></label></div>
+    <div><div><div><p>Are you legally authorized (eligible to work) within the country for which you are applying?</p></div></div>
+      <div data-testid="field"><div><div><div><div><div id="f55" role="combobox" aria-label="Select" aria-controls="f55-list" aria-expanded="false" tabindex="0"><p>Select</p></div></div></div></div></div></div></div>
+    <div><div><div><p>What is your salary expectations range?</p></div></div>
+      <div data-testid="field"><div><div><input id="f61" maxlength="50" name="syrfBZE633" autocomplete="off"></div></div></div></div>
+  </form><div id="portal"></div>`;
+
+  beforeEach(() => {
+    document.body.innerHTML = FORM;
+    const box = document.getElementById('f55')!;
+    box.addEventListener('click', () => {
+      const open = box.getAttribute('aria-expanded') !== 'true';
+      box.setAttribute('aria-expanded', String(open));
+      // The list is drawn far from the box, as Rippling does.
+      document.getElementById('portal')!.innerHTML = open
+        ? '<ul id="f55-list" role="listbox"><li role="option">Yes - I am eligible to work in the country where this role is posted</li><li role="option">No - I am not eligible</li></ul>'
+        : '';
+      document.querySelectorAll('[role=option]').forEach((o) => o.addEventListener('click', () => (box.querySelector('p')!.textContent = o.textContent)));
+    });
+  });
+
+  it('finds every field with its real question', () => {
+    const fields = scan();
+    expect(fields.map((f) => [f.kind, f.label, f.maxLength])).toEqual([
+      ['file', 'Total 0 file selected Résumé', undefined],
+      ['file', 'Cover letter', undefined],
+      ['text', 'Are you legally authorized (eligible to work) within the country for which you are applying?', undefined],
+      ['text', 'What is your salary expectations range?', 50],
+    ]);
+    expect(fields[2].value).toBe('');
+  });
+
+  it('opens the dropdown and picks the option from its list', async () => {
+    const key = scan()[2].key;
+    const [r] = await fill([{ key, value: 'Yes' }], document, 1500);
+    expect(r).toMatchObject({ ok: true, value: 'Yes - I am eligible to work in the country where this role is posted' });
+    expect(scan()[2].value).toBe('Yes - I am eligible to work in the country where this role is posted');
   });
 });
 

@@ -1,4 +1,4 @@
-import { forgetJob, rememberJob } from '../core/job/recent';
+import { forgetJob, isPosting, rememberJob } from '../core/job/recent';
 import { getSettings } from '../core/settings';
 import { jobFromTab } from '../sidepanel/page';
 import { lock, shouldAutoLock } from '../core/vault/vault';
@@ -66,7 +66,7 @@ chrome.action.onClicked.addListener((tab) => {
 async function capturePosting(tabId: number) {
   if (!(await getSettings()).detectJobs) return;
   const job = await jobFromTab(tabId).catch(() => null);
-  if (job?.source === 'json-ld') await rememberJob(tabId, job);
+  if (job && isPosting(job)) await rememberJob(tabId, job);
 }
 chrome.tabs.onRemoved.addListener((id) => void forgetJob(id));
 

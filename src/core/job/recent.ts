@@ -14,9 +14,12 @@ export function mergeFrames(frames: JobPosting[]): JobPosting | null {
   return posting && posting !== top ? { ...posting, url: top.url, host: top.host, likelyJob: true } : top;
 }
 
+/** Worth keeping for the application pages that follow: structured data, or a job page that names its country. */
+export const isPosting = (j: JobPosting | null | undefined): boolean => !!j && (j.source === 'json-ld' || (!!j.likelyJob && j.countries.length > 0));
+
 /** A posting on this page wins; on an application form, the posting this tab (or the tab that opened it) showed last. */
 export function pickJob(here: JobPosting | null, recent?: JobPosting): JobPosting | null {
-  if (here?.source === 'json-ld') return here;
+  if (isPosting(here)) return here;
   if (!here?.likelyJob) return null;
   return recent ?? here;
 }
