@@ -68,7 +68,43 @@ export function matchOption(options: ScannedOption[], value: string): ScannedOpt
   return scored[0].o;
 }
 
-const yesNo = (options: ScannedOption[], yes: boolean) => realOptions(options).find((o) => new RegExp(`^${yes ? 'yes' : 'no'}\\b`).test(normalize(o.label))) ?? null;
+// Every way forms word yes and no, in one place. Checked on normalized labels ("I haven't" -> "i haven t").
+const NO_WORDS = /^(no|n|false|none|never)\b|\b(not|never|haven t|havent|hasn t|don t|dont|didn t|didnt|wasn t|weren t|am not|have not|do not|did not|was not|were not|no longer)\b/;
+const YES_WORDS = /^(yes|y|true)\b|\b(i have|i am|i do|i did|i was|i currently|i previously|currently|previously|formerly|current|former|past|previous)\b/;
+
+/** The yes or no option, however it is worded. `prefer` breaks ties between several yes options ("current" vs "former"). */
+export function yesNo(options: ScannedOption[], yes: boolean, prefer?: RegExp): ScannedOption | null {
+  const side = realOptions(options).filter((o) => {
+    const l = normalize(o.label);
+    const no = NO_WORDS.test(l);
+    return yes ? !no && YES_WORDS.test(l) : no;
+  });
+  if (side.length <= 1) return side[0] ?? null;
+  const preferred = prefer ? side.filter((o) => prefer.test(normalize(o.label))) : [];
+  if (preferred.length === 1) return preferred[0];
+  const plain = side.filter((o) => /^(yes|no)$/.test(normalize(o.label)));
+  return plain.length === 1 ? plain[0] : null;
+}
+
+const COMPANY_SUFFIX = /\b(inc|incorporated|ltd|limited|llc|llp|corp|corporation|co|company|plc|gmbh|ag|sa|ulc|group|holdings|the)\b/g;
+const companyKey = (name: unknown) => normalize(String(name ?? '')).replace(COMPANY_SUFFIX, ' ').replace(/\s+/g, ' ').trim();
+
+/** Did you work at the hiring company? From your work history: the job's company, or a past employer named in the question. */
+export function workedHere(profile: Profile, company: string | undefined, question: string): { value?: 'YES' | 'NO'; current?: boolean; note?: string } {
+  const jobs = records(profile, 'work').filter((r) => companyKey(r.company));
+  const target = companyKey(company);
+  const q = normalize(question);
+  const hits = jobs.filter((r) => {
+    const c = companyKey(r.company);
+    return (target && (c === target || hasPhrase(c, target) || hasPhrase(target, c))) || (c.length >= 3 && hasPhrase(q, c));
+  });
+  if (hits.length) {
+    const current = hits.some((r) => r.current === true || isEmpty(r.end));
+    return { value: 'YES', current, note: `You worked at ${hits[0].company}` };
+  }
+  if (!target) return { note: 'Which company is hiring? Not found on this page, so answer it yourself.' };
+  return { value: 'NO', note: `${company} is not in your work history` };
+}
 
 function matchCountry(options: ScannedOption[], code: string) {
   return realOptions(options).find((o) => o.value.toUpperCase() === code || toCountryCode(o.label) === code) ?? null;
@@ -164,7 +200,7 @@ function row(field: ScannedField, match: Match, status: RowStatus, extra: Partia
 }
 
 /** Turn a stored value into an instruction this specific control accepts. */
-function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Value, ctx: ResolveContext, skills?: Rec[]): { instruction?: FillInstruction; display?: string; note?: string; confirm?: boolean } {
+function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Value, ctx: ResolveContext, skills?: Rec[], prefer?: RegExp): { instruction?: FillInstruction; display?: string; note?: string; confirm?: boolean } {
   const key = field.key;
   const second = def?.fallback ? valueOf(ctx.profile, def.fallback) : undefined;
   const choice = ['select', 'radio', 'multiselect', 'checkboxGroup'].includes(field.kind);
@@ -178,7 +214,8 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
       return opts.length ? { instruction: { key, value: opts.map((o) => o.value) }, display: opts.map((o) => o.label).join(', ') } : { note: 'None of your values match the options' };
     }
     let opt: ScannedOption | null = null;
-    if (def?.type === 'tristate' || def?.type === 'boolean') opt = value === 'UNKNOWN' ? null : yesNo(field.options, value === 'YES' || value === true);
+    if (def?.type === 'tristate' || def?.type === 'boolean') opt = value === 'UNKNOWN' ? null : yesNo(field.options, value === 'YES' || value === true, prefer);
+    else if (!def && typeof value === 'string' && /^(yes|no)$/i.test(value.trim())) opt = matchOption(field.options, value) ?? yesNo(field.options, /^y/i.test(value.trim()));
     else if (def?.type === 'country') opt = matchCountry(field.options, String(value));
     else if (def?.id === 'contact.phoneCountryCode') {
       const pc = ctx.profile.data.contact?.phoneCountry as string | undefined;
@@ -267,7 +304,13 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
   let value: Value;
   let note: string | undefined;
   let clear = true;
-  if (def.section === 'workAuth') {
+  let prefer: RegExp | undefined;
+  if (def.id === 'additional.workedHere') {
+    const w = workedHere(profile, job.company, `${field.label} ${field.context}`);
+    if (!w.value) return row(field, match, 'empty', { note: w.note });
+    ({ value, note } = { value: w.value, note: w.note });
+    prefer = w.current ? /\bcurrent/ : /\b(former|previous|past)/;
+  } else if (def.section === 'workAuth') {
     const wa = workAuthIndex(field, ctx);
     if (wa.ambiguous) return row(field, match, 'ambiguous', { note: wa.note });
     if (wa.index === undefined) return row(field, match, 'empty', { note: wa.note });
@@ -286,7 +329,7 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
   } else value = valueOf(profile, def.id, index);
 
   if (isEmpty(value)) return row(field, match, 'empty', { note: `No ${def.label.toLowerCase()} saved` });
-  const r = toInstruction(field, def, value, ctx, def.id === 'skills.all' ? records(profile, 'skills') : undefined);
+  const r = toInstruction(field, def, value, ctx, def.id === 'skills.all' ? records(profile, 'skills') : undefined, prefer);
   r.note = [note, r.note].filter(Boolean).join(' · ') || undefined;
   return finalize(field, match, r, settings, policy.confirm || !clear);
 }

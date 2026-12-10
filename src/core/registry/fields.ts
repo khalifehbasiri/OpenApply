@@ -382,6 +382,13 @@ export const FIELDS: FieldDef[] = [
   f('selfId', 'accommodations', 'Accommodation preferences', 'longtext', { aliases: ['accommodation', 'accommodations', 'reasonable accommodation'] }),
 
   // Additional information
+  // Answered per job by comparing the hiring company with your work history (core/autofill/resolve.ts).
+  f('additional', 'workedHere', 'Worked at this company before', 'tristate', {
+    computed: true,
+    derive: () => undefined, // needs the job's company, which only the resolver has
+    contextual: true,
+    aliases: ['previously employed', 'previously worked', 'ever worked for', 'ever been employed', 'ever worked at', 'worked for this company', 'worked at this company', 'worked here before', 'former employee', 'current or former employee', 'currently or previously employed', 'have you worked for', 'have you been employed by', 'prior employment with'],
+  }),
   f('additional', 'anythingElse', 'Anything else we should know?', 'longtext', { aliases: ['anything else', 'additional information', 'anything else we should know', 'additional comments', 'is there anything else'] }),
   f('additional', 'careerGoals', 'Career goals', 'longtext', { aliases: ['career goals'] }),
   f('additional', 'achievements', 'Additional achievements', 'longtext'),

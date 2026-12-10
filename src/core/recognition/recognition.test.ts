@@ -21,6 +21,14 @@ describe('recognition', () => {
     expect(target('Desired salary')).toBe('compensation.expected');
   });
 
+  it('knows questions about working at the company before', () => {
+    expect(target('Have you ever been employed by Kinaxis or any of its subsidiaries?', { kind: 'select' })).toBe('additional.workedHere');
+    expect(target('Have you previously worked for this company?', { kind: 'radio' })).toBe('additional.workedHere');
+    expect(target('Are you a current or former employee?', { kind: 'select' })).toBe('additional.workedHere');
+    expect(target('I currently work here', { kind: 'checkbox' })).toBe('work.current');
+    expect(target('Current employer')).toBe('work.company');
+  });
+
   it('uses attribute names and autocomplete when labels are missing', () => {
     expect(target('', { name: 'applicant_lastName' })).toBe('personal.legalLastName');
     expect(target('Your details', { autocomplete: 'given-name' })).toBe('personal.legalFirstName');
