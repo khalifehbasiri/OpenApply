@@ -172,6 +172,11 @@ describe('autofill resolution', () => {
     expect(applyPattern('123', '###-###-####')).toBeUndefined();
   });
 
+  it("offers the phone's country to a country-code dropdown that carries the phone label", () => {
+    const p = setValue(profile(), 'contact.phoneCountry', 'CA');
+    expect(run([field('Mobile Phone')], {}, {}, p)[0].instruction?.alternatives).toEqual(['Canada']);
+  });
+
   it('matches options without substituting different values', () => {
     expect(matchOption(opts("Bachelor's Degree", "Master's Degree"), 'Bachelor')?.label).toBe("Bachelor's Degree");
     expect(matchOption(opts('JavaScript'), 'Java')).toBeNull();

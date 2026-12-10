@@ -265,7 +265,13 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
     if (rule) note = 'Formatted the way you corrected it on this site';
   }
   if (field.kind === 'number' && !Number.isFinite(Number(text))) return { note: 'Field expects a number' };
-  const alternatives = second && !isEmpty(second) ? (Array.isArray(second) ? second.map(String) : [asText(def!, second)]) : undefined;
+  let alternatives = second && !isEmpty(second) ? (Array.isArray(second) ? second.map(String) : [asText(def!, second)]) : undefined;
+  if (def?.id === 'contact.phone') {
+    // A phone label can also sit on the country-code dropdown beside the box: offer that list the phone's country.
+    const contact = ctx.profile.data.contact ?? {};
+    const extra = [contact.phoneCountry && countryName(String(contact.phoneCountry)), contact.phoneCountryCode && String(contact.phoneCountryCode)].filter((x): x is string => !!x);
+    if (extra.length) alternatives = [...(alternatives ?? []), ...extra];
+  }
   return { instruction: { key, value: text, ...(alternatives && { alternatives }) }, display: text, note, confirm };
 }
 
