@@ -67,6 +67,22 @@ function fromJsonLd(doc: Document): Partial<JobPosting> | undefined {
 
 const SALARY = /(?:[$€£]|USD|CAD|EUR|GBP|AUD)\s?\d[\d,.]*\s?[kK]?(?:\s?(?:-|–|to)\s?(?:[$€£]|USD|CAD|EUR|GBP|AUD)?\s?\d[\d,.]*\s?[kK]?)?(?:\s?(?:per|\/)\s?(?:year|yr|hour|hr|annum|month))?/;
 
+/** Countries from the title and heading, else the first short line naming one, like a location line "North Vancouver, Canada". */
+function pageCountries(doc: Document, pageText: string): string[] {
+  const top = countriesIn(doc.title + ' ' + (doc.querySelector('h1')?.textContent ?? ''));
+  if (top.length) return top;
+  // On an application form, short lines are field values ("Other – Outside Canada" in a phone picker), not the job's location.
+  if (doc.querySelector('form input:not([type="hidden"]), form select, form textarea')) return [];
+  for (const line of pageText.split('\n')) {
+    const l = line.trim();
+    if (l.length > 2 && l.length <= 60) {
+      const found = countriesIn(l);
+      if (found.length) return found;
+    }
+  }
+  return [];
+}
+
 /** Job posting details from structured data, falling back to the visible page. */
 export function extractJob(doc: Document = document, url = location.href): JobPosting {
   const ld = fromJsonLd(doc);
@@ -79,7 +95,7 @@ export function extractJob(doc: Document = document, url = location.href): JobPo
     host: new URL(url).host,
     source: 'page',
     title: doc.querySelector('h1')?.textContent?.trim() || doc.title,
-    countries: ld?.countries?.length ? ld.countries : countriesIn(doc.title + ' ' + (doc.querySelector('h1')?.textContent ?? '')),
+    countries: ld?.countries?.length ? ld.countries : pageCountries(doc, pageText),
     ...ld,
     description,
     salary: ld?.salary ?? (salaryText ? { text: salaryText } : undefined),

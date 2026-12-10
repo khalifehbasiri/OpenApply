@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JobPosting } from '../../content/types';
-import { mergeFrames, pickJob } from './recent';
+import { isPosting, mergeFrames, pickJob } from './recent';
 
 const job = (over: Partial<JobPosting>): JobPosting => ({ url: 'https://jobs.example.com/1', host: 'jobs.example.com', source: 'page', countries: [], description: '', likelyJob: true, ...over });
 
@@ -11,6 +11,14 @@ describe('recent job postings', () => {
     expect(mergeFrames([top, frame])).toMatchObject({ url: 'https://jobs.example.com/1', title: 'Data Engineer', description: 'Build pipelines.' });
     expect(mergeFrames([top])).toBe(top);
     expect(mergeFrames([])).toBeNull();
+  });
+
+  it('keeps a page-read posting that names its country (boards without JSON-LD, like Rippling)', () => {
+    const page = job({ title: 'C++ Software Engineer', countries: ['CA'] });
+    const form = job({ url: 'https://jobs.example.com/1/apply', title: 'Apply' });
+    expect([isPosting(page), isPosting(form), isPosting(job({ countries: ['CA'], likelyJob: false }))]).toEqual([true, false, false]);
+    expect(pickJob(form, page)).toBe(page);
+    expect(pickJob(page, job({ title: 'Older job', countries: ['US'] }))).toBe(page);
   });
 
   it('uses the posting the tab showed before on its application form', () => {

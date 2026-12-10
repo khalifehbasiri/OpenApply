@@ -1,4 +1,4 @@
-import { elementFor, isCombobox, visible, widgetOf } from './scan';
+import { elementFor, isCombobox, standalone, visible, widgetOf } from './scan';
 import type { FillInstruction, FillResult } from './types';
 import { stem } from '../core/recognition/text';
 
@@ -125,7 +125,9 @@ async function fillWidget(widget: HTMLElement, answers: string[], key: string, d
   const search = [active, ...area.querySelectorAll('input')].find((i): i is HTMLInputElement => i instanceof HTMLInputElement && visible(i));
   if (search) return { ...(await fillCombobox(search, answers, key, doc, timeoutMs)), key };
   for (const start = Date.now(); Date.now() - start < timeoutMs; await sleep(100)) {
-    const opts = [...area.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+    // The list the widget names (often drawn elsewhere in the page), else options beside it.
+    const list = doc.getElementById(widget.getAttribute('aria-controls') ?? widget.getAttribute('aria-owns') ?? '') ?? area;
+    const opts = [...list.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
     const opt = answers.map((a) => bestOption(opts, a)).find(Boolean);
     if (opt) {
       press(opt);
@@ -143,7 +145,7 @@ function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillRe
   if (!el) return { key: ins.key, ok: false, reason: 'Field is no longer on the page' };
   if (el instanceof HTMLInputElement && el.type === 'password') return { key: ins.key, ok: false, reason: 'Password fields are never filled' };
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
-  const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : null;
+  const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : standalone(el) ? el : null;
   if (widget) return fillWidget(widget, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
 
   if (el instanceof HTMLSelectElement) {

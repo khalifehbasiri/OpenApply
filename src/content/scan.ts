@@ -50,8 +50,19 @@ export function widgetOf(el: Element): HTMLElement | null {
   return w instanceof HTMLElement && !(w instanceof HTMLInputElement) && visible(w) ? w : null;
 }
 
+/** A combobox that is not a form control, does not hold one, and is not drawn over a hidden <select> (those go through the select). */
+export function standalone(el: Element): boolean {
+  if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return false;
+  if (el.getAttribute('role') !== 'combobox' || el.querySelector('input, select, textarea')) return false;
+  const select = [el.previousElementSibling, el.parentElement?.previousElementSibling].find((s) => s instanceof HTMLSelectElement);
+  return !(select && widgetOf(select) === el);
+}
+
 /** The option shown as chosen beside a combobox's (empty) input. */
 const chosenOption = (el: HTMLInputElement) => clean(el.closest('[class*="control"]')?.querySelector('[class*="single-value"], [class*="singleValue"]')?.textContent);
+
+// Placeholder words some sites put in aria-label; the question is elsewhere.
+const GENERIC_LABEL = /^(select|search|choose|select an option|select one|please select|type to search)\.*$/i;
 
 function labelFor(el: HTMLElement): string {
   const byIds = (ids: string | null) =>
@@ -63,11 +74,14 @@ function labelFor(el: HTMLElement): string {
     );
   const id = el.getAttribute('id');
   const forLabel = id ? [...el.ownerDocument.querySelectorAll('label')].find((l) => l.htmlFor === id) ?? null : null;
+  const wrap = el.closest('label');
+  const aria = clean(el.getAttribute('aria-label'));
   return (
     byIds(el.getAttribute('aria-labelledby')) ||
     textOf(forLabel) ||
-    textOf(el.closest('label')) ||
-    clean(el.getAttribute('aria-label')) ||
+    byIds(wrap?.getAttribute('aria-labelledby') ?? null) || // Rippling: <label aria-labelledby="…Résumé…"><input type=file>Drop or select</label>
+    textOf(wrap) ||
+    (GENERIC_LABEL.test(aria) ? '' : aria) ||
     clean(el.getAttribute('title')) ||
     nearbyText(el)
   );
@@ -76,10 +90,12 @@ function labelFor(el: HTMLElement): string {
 /** Text immediately before the control, for forms that skip <label>. */
 function nearbyText(el: HTMLElement): string {
   let node: Element | null = el;
-  for (let depth = 0; node && depth < 3; depth++, node = node.parentElement) {
+  // Six levels: form builders (Rippling) wrap a custom question's box four or five divs below its text.
+  for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
     let prev = node.previousElementSibling;
     while (prev && !clean(prev.textContent)) prev = prev.previousElementSibling;
-    if (prev && !prev.querySelector('input, select, textarea')) return textOf(prev).slice(0, 200);
+    if (prev && !prev.querySelector('input, select, textarea, [role="combobox"]')) return textOf(prev).slice(0, 200);
+    if (prev && depth >= 3) break; // reached the field before this one: its question is not ours
   }
   return '';
 }
@@ -144,9 +160,17 @@ const base = (el: HTMLElement) => ({
 export function scan(doc: Document = document): ScannedField[] {
   const fields: ScannedField[] = [];
   const groups = new Map<string, HTMLInputElement[]>();
-  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea')].filter((el) => !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly && (visible(el) || widgetOf(el)));
+  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"]')].filter((el) => !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly && (visible(el) || widgetOf(el)));
 
   for (const el of els) {
+    if (standalone(el)) {
+      // A dropdown drawn without any form control (Rippling): its options appear only once it opens.
+      if (el.getAttribute('aria-disabled') === 'true') continue;
+      const shown = textOf(el);
+      fields.push({ key: keyOf(el), kind: 'text', label: labelFor(el), ...base(el), options: [], value: GENERIC_LABEL.test(shown) ? '' : shown });
+      continue;
+    }
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
     const kind = kindOf(el);
     if (!kind) continue;
     if ((kind === 'radio' || kind === 'checkbox') && (el as HTMLInputElement).name) {
