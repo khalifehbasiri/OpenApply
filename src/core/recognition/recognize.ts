@@ -67,11 +67,10 @@ function scoreText(text: string, alias: string, question = false) {
 }
 
 function aliasCandidates(field: ScannedField, index: IndexEntry[]): Map<Target, number> {
-  const texts: [string, number, boolean][] = [
-    [normalize(field.label), 1, looksLikeQuestion(field.label)],
-    [normalize(field.placeholder), 0.85, false],
-    [humanize(field.name), 0.75, false],
-  ];
+  const question = looksLikeQuestion(field.label);
+  const texts: [string, number, boolean][] = [[normalize(field.label), 1, question]];
+  // A full question names the field itself; its attribute name is generic ("Position_Specific_Questions_1" is not a job title).
+  if (!(question && normalize(field.label).length > 15)) texts.push([normalize(field.placeholder), 0.85, false], [humanize(field.name), 0.75, false]);
   const context = normalize(field.context);
   const best = new Map<Target, number>();
   for (const e of index) {

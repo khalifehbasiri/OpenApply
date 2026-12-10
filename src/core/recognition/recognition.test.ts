@@ -29,6 +29,13 @@ describe('recognition', () => {
     expect(target('Current employer')).toBe('work.company');
   });
 
+  it('a full question is open-ended even when its attribute name looks like a field', () => {
+    for (const q of ['Why are you interested in ATB?', 'What skills and experience do you have that would help you be successful in this role?', 'Can you describe a time you encountered a data quality issue and how you resolved it?']) {
+      const m = recognize(field(q, { name: 'Position_Specific_Questions_3603_1', autocomplete: 'one-time-code' }), ctx());
+      expect(m).toMatchObject({ target: null, openEnded: true });
+    }
+  });
+
   it('uses attribute names and autocomplete when labels are missing', () => {
     expect(target('', { name: 'applicant_lastName' })).toBe('personal.legalLastName');
     expect(target('Your details', { autocomplete: 'given-name' })).toBe('personal.legalFirstName');
