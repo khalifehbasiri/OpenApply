@@ -1,5 +1,6 @@
 import { elementFor, isCombobox, visible, widgetOf } from './scan';
 import type { FillInstruction, FillResult } from './types';
+import { stem } from '../core/recognition/text';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const norm = (s: string) =>
@@ -16,6 +17,7 @@ export function optionScore(option: string, wanted: string): number {
   const w = norm(wanted);
   if (!o || !w) return 0;
   if (o === w) return 100;
+  if (stem(option) === stem(wanted)) return 90; // "Bachelor" fits "Bachelors"
   const wParts = wanted.split(',').map(norm).filter(Boolean);
   if (wParts.length > 1) {
     // A place ("Ottawa, ON, Canada"): the city must match exactly, then count the shared parts ("ON" fits "Ontario").

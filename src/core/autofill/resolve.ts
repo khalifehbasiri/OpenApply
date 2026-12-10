@@ -5,7 +5,7 @@ import type { KB } from '../learning/kb';
 import { asBullets, isEmpty, records, valueOf } from '../profile/model';
 import type { Profile, Rec, Value } from '../profile/types';
 import type { Match } from '../recognition/recognize';
-import { hasPhrase, looksLikeQuestion, normalize } from '../recognition/text';
+import { hasPhrase, looksLikeQuestion, normalize, stem } from '../recognition/text';
 import { COUNTRY_CURRENCY, countriesIn, countryName, toCountryCode } from '../registry/countries';
 import { getField, getSection, policyOf, type FieldDef } from '../registry/fields';
 import { lookupSkill } from '../registry/skills';
@@ -59,7 +59,7 @@ export function matchOption(options: ScannedOption[], value: string): ScannedOpt
     .map((o) => {
       const l = normalize(o.label);
       const ov = normalize(o.value);
-      const s = l === v || ov === v ? 3 : hasPhrase(l, v) ? 2 + v.length / l.length : l.length >= 3 && hasPhrase(v, l) ? 1 + l.length / v.length : 0;
+      const s = l === v || ov === v ? 3 : stem(l) === stem(v) ? 2.9 : hasPhrase(l, v) ? 2 + v.length / l.length : l.length >= 3 && hasPhrase(v, l) ? 1 + l.length / v.length : 0;
       return { o, s };
     })
     .filter((x) => x.s > 0)

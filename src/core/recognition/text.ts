@@ -17,6 +17,14 @@ export const humanize = (t: string) =>
       .replace(/\d+/g, ' '),
   );
 
+/** Words without plural or possessive endings: "Bachelors", "Bachelor's" and "Bachelor" all become "bachelor". */
+export const stem = (t: string) =>
+  normalize(t)
+    .split(' ')
+    .filter((w) => w !== 's')
+    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .join(' ');
+
 /** Whole-phrase containment: "java" is not in "javascript". */
 export const hasPhrase = (text: string, phrase: string) => !!phrase && ` ${text} `.includes(` ${phrase} `);
 

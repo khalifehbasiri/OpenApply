@@ -219,6 +219,9 @@ describe('searchable dropdowns', () => {
     expect(optionScore('Ottawa, Ontario, Canada', 'Ottawa, ON, Canada')).toBeGreaterThan(optionScore('Ottawa, Illinois, United States', 'Ottawa, ON, Canada'));
     expect(optionScore('Ottawa South, Ontario, Canada', 'Ottawa, ON, Canada')).toBe(0);
     expect(optionScore('Yes, I will need sponsorship', 'Yes')).toBeGreaterThan(0);
+    expect(optionScore('Bachelors', 'Bachelor')).toBeGreaterThan(0); // spelled differently on ATB
+    expect(optionScore("Master's", 'Masters')).toBeGreaterThan(0);
+    expect(optionScore('Class', 'Clas')).toBe(0);
     expect(optionScore('Canada', 'canada')).toBe(100);
     expect(optionScore('No', 'Not sure')).toBe(0);
   });

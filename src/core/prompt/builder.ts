@@ -94,17 +94,18 @@ export function buildPrompt(input: PromptInput): string {
     if (extra.length) out.push('', '## Additional context I chose to share', ...extra.map(([l, v]) => `${l}: ${clean(show(v))}`));
   }
   out.push('', '## Questions', ...asked.map(({ q, max }, i) => `Q${i + 1}. ${q}${max ? ` (hard limit: ${max} characters including spaces; stay under it)` : ''}`));
-  out.push('', '## Output format', 'Reply with each answer under its own heading, exactly like this and nothing else:', ...questions.map((_, i) => `### Answer ${i + 1}\n<answer to Q${i + 1}>`));
+  out.push('', '## Output format', 'Reply with each question as a heading and its answer right below it, exactly like this and nothing else:', ...questions.map((q, i) => `### Q${i + 1}. ${q}\n<your answer>`));
   return out.join('\n');
 }
 
 /** Split an AI reply back into answers by "### Answer N" headings (tolerates bold or "Answer N:"). */
 export function parseAnswers(reply: string, count: number): string[] {
   const answers: string[] = Array(count).fill('');
-  const parts = reply.split(/^\s*(?:#{1,4}\s*|\*\*)?answer\s*(\d+)\s*:?\s*(?:\*\*)?\s*:?\s*$/gim);
-  for (let i = 1; i < parts.length; i += 2) {
-    const n = Number(parts[i]) - 1;
-    if (n >= 0 && n < count) answers[n] = parts[i + 1].trim();
+  // Headings "### Q1. <question>" (asked for now) or "### Answer 1" (older prompts); the rest of the heading line is the question.
+  const parts = reply.split(/^\s*(?:(?:#{1,4}\s*|\*\*)?answer\s*(\d+)\s*:?\s*(?:\*\*)?\s*:?|(?:#{1,4}\s*|\*\*)\s*q\s*(\d+)\b[^\n]*)\s*$/gim);
+  for (let i = 1; i < parts.length; i += 3) {
+    const n = Number(parts[i] ?? parts[i + 1]) - 1;
+    if (n >= 0 && n < count) answers[n] = parts[i + 2].trim();
   }
   if (count === 1 && !answers[0]) answers[0] = reply.trim();
   return answers;
