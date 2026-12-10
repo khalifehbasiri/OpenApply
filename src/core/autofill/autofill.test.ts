@@ -137,6 +137,13 @@ describe('Dayforce-style forms', () => {
     expect(box.instruction?.value).toBe('JavaScript, Python, React, PostgreSQL');
   });
 
+  it("splits a work date across Workday's Month and Year boxes", () => {
+    const p = profile();
+    p.lists.work[0].start = '2021-03';
+    const rows = run([field('From Month'), field('From Year')], {}, {}, p);
+    expect(rows.map((r) => r.instruction?.value)).toEqual(['03', '2021']);
+  });
+
   it('gives a newly added entry the next record, wherever the site puts it', () => {
     const first = run([field('Company')]);
     expect(first[0].instruction?.value).toBe('Analytical Engines Ltd');

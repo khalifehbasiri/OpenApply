@@ -78,7 +78,7 @@ async function fillCombobox(el: HTMLInputElement, answers: string[], key: string
   for (const wanted of answers) {
     const city = wanted.split(',')[0].trim();
     for (const term of city && city !== wanted ? [wanted, city] : [wanted]) {
-      el.focus();
+      focusIn(el);
       // Some lists (Greenhouse's location search) only search after a key press, not on input alone.
       const ch = term.at(-1)!;
       el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
@@ -90,20 +90,30 @@ async function fillCombobox(el: HTMLInputElement, answers: string[], key: string
         for (const type of ['mousedown', 'mouseup']) opt.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
         opt.click();
         await sleep(50);
-        el.blur();
+        focusOut(el);
         return { key, ok: true, value: opt.textContent?.trim() };
       }
     }
   }
   if (!listed) {
     setNativeValue(el, answers[0]); // a plain suggestion box: keep the full answer typed
-    el.blur();
+    focusOut(el);
     return { key, ok: true };
   }
   setNativeValue(el, '');
-  el.blur();
+  focusOut(el);
   return { key, ok: false, reason: `No option in the list matches ${answers.map((a) => `"${a}"`).join(' or ')}` };
 }
+
+// While the side panel has focus, the page gets no focus events, and Workday keeps a typed value only when its box loses focus.
+const focusIn = (el: HTMLElement) => {
+  el.focus();
+  if (!el.ownerDocument.hasFocus()) for (const t of ['focus', 'focusin']) el.dispatchEvent(new FocusEvent(t, { bubbles: t === 'focusin' }));
+};
+const focusOut = (el: HTMLElement) => {
+  el.blur();
+  if (!el.ownerDocument.hasFocus()) for (const t of ['blur', 'focusout']) el.dispatchEvent(new FocusEvent(t, { bubbles: t === 'focusout' }));
+};
 
 // Frameworks like React track the native value setter, so set through the prototype and fire events.
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
@@ -134,7 +144,7 @@ const chosen = (o: HTMLElement) => !o.isConnected || !visible(o) || o.getAttribu
 async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc: Document, timeoutMs: number): Promise<FillResult> {
   const added: string[] = [];
   for (const item of items) {
-    el.focus();
+    focusIn(el);
     setNativeValue(el, item);
     key(el, 'Enter');
     let picked: HTMLElement | null = null;
@@ -148,14 +158,14 @@ async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc:
     }
     if (!picked && !listed) {
       // Results we cannot read (Workday draws them without option roles): a second Enter confirms the top one.
-      el.focus();
+      focusIn(el);
       key(el, 'Enter');
       added.push(item);
       await sleep(400);
     } else if (picked) {
       // Highlight the match, confirm it with Enter; click only if that did not take.
       picked.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-      el.focus();
+      focusIn(el);
       key(el, 'Enter');
       await sleep(300);
       if (!chosen(picked)) press(picked);
@@ -166,7 +176,7 @@ async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc:
       key(el, 'Escape');
     }
   }
-  el.blur();
+  focusOut(el);
   if (!added.length) return { key: k, ok: false, reason: `Not found in its list: ${items.join(', ')}` };
   return { key: k, ok: true, value: added.length < items.length ? `${added.join(', ')} (${items.length - added.length} not in its list)` : added.join(', ') };
 }
@@ -269,9 +279,9 @@ async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): 
   }
 
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    el.focus();
+    focusIn(el);
     setNativeValue(el, String(ins.value));
-    el.blur();
+    focusOut(el);
     return { key: ins.key, ok: true };
   }
   return { key: ins.key, ok: false, reason: 'Unsupported control' };

@@ -630,3 +630,45 @@ describe('search prompts whose results cannot be read', () => {
     expect(r.ok).toBe(true);
   });
 });
+
+describe('Workday work experience entry', () => {
+  const ENTRY = `<div role="group" aria-labelledby="we"><h4 id="we">Work Experience</h4>
+    <div data-automation-id="formField-jobTitle"><label for="workExperience-1--jobTitle"><span>Job Title<abbr>*</abbr></span></label><div id="jt"><input type="text" id="workExperience-1--jobTitle" name="jobTitle" value=""></div></div>
+    <div data-automation-id="formField-startDate"><fieldset><legend><label><span>From<abbr>*</abbr></span></label></legend>
+      <input role="spinbutton" aria-label="Month" id="workExperience-1--startDate-dateSectionMonth-input" value="">
+      <input role="spinbutton" aria-label="Year" id="workExperience-1--startDate-dateSectionYear-input" value=""></fieldset></div>
+    <button data-automation-id="add-button">Add Another</button></div>`;
+
+  it('names the split date boxes after their legend', () => {
+    document.body.innerHTML = ENTRY;
+    expect(scan().map((f) => f.label)).toEqual(['Job Title*', 'From Month', 'From Year']);
+  });
+
+  it('keeps typed text when the page has no focus, and finds the box after Workday redraws it', async () => {
+    document.body.innerHTML = ENTRY;
+    // Like Workday: the value is kept only on focusout, then the box is redrawn from what was kept.
+    let kept = '';
+    const draw = () => {
+      document.getElementById('jt')!.innerHTML = `<input type="text" id="workExperience-1--jobTitle" name="jobTitle" value="${kept}">`;
+      document.getElementById('workExperience-1--jobTitle')!.addEventListener('focusout', (e) => ((kept = (e.target as HTMLInputElement).value), setTimeout(draw)));
+    };
+    draw();
+    const [title] = scan();
+    // While the side panel has focus, the page's own focus and blur do nothing.
+    const { focus, blur } = HTMLElement.prototype;
+    const hasFocus = document.hasFocus;
+    HTMLElement.prototype.focus = () => {};
+    HTMLElement.prototype.blur = () => {};
+    document.hasFocus = () => false;
+    try {
+      const [r] = await fill([{ key: title.key, value: 'Engineer' }], document);
+      expect(r.ok).toBe(true);
+    } finally {
+      Object.assign(HTMLElement.prototype, { focus, blur });
+      document.hasFocus = hasFocus;
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    expect((document.getElementById('workExperience-1--jobTitle') as HTMLInputElement).value).toBe('Engineer');
+    expect(await addEntries(title.key, 1, 'work')).toBe(1); // Add Another is still found from the redrawn box
+  });
+});
