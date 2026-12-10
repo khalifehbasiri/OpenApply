@@ -381,6 +381,55 @@ describe('Rippling forms', () => {
   });
 });
 
+describe('JazzHR forms (applytojob.com)', () => {
+  // Trimmed from willowglensystems.applytojob.com.
+  const FORM = `<form>
+    <div class="form-group"><label for="addr">Address</label>
+      <div class="resumator-input"><input id="addr" placeholder="Address">
+        <div class="row"><div class="col"><input id="city" placeholder="City"></div><div class="col"><input id="state" placeholder="State/Province"></div><div class="col"><input id="postal" placeholder="Postal"></div></div></div></div>
+    <div class="form-group" id="resumator-resume"><label for="cv">Resume<i>*</i></label>
+      <div id="options"><a id="choose-upload" href="#">Attach resume</a> or <a href="#">Paste resume</a></div>
+      <div id="upload-wrapper" style="display: none"><div><input type="file" id="cv" name="resumator-resume-value"></div></div></div>
+    <button type="submit">Submit</button>
+  </form>`;
+
+  beforeEach(() => {
+    document.body.innerHTML = FORM;
+    document.getElementById('choose-upload')!.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.getElementById('upload-wrapper')!.style.display = 'block';
+      document.getElementById('options')!.style.display = 'none';
+    });
+  });
+
+  it('labels the City, State and Postal boxes by their placeholders, not the Address label above them', () => {
+    expect(scan().map((f) => [f.label, f.placeholder])).toEqual([
+      ['Address', 'Address'],
+      ['', 'City'],
+      ['', 'State/Province'],
+      ['', 'Postal'],
+      ['Resume*', ''],
+    ]);
+  });
+
+  it('clicks "Attach resume" to show the hidden upload, then attaches the file', async () => {
+    let submitted = false;
+    document.querySelector('form')!.addEventListener('submit', (e) => ((submitted = true), e.preventDefault()));
+    (globalThis as { DataTransfer?: unknown }).DataTransfer ??= class {
+      items = { add() {} };
+      files = [];
+    };
+    let attached = false;
+    Object.defineProperty(document.getElementById('cv'), 'files', { set: () => (attached = document.getElementById('upload-wrapper')!.style.display === 'block') });
+    const cv = scan().find((f) => f.kind === 'file')!;
+    const [r] = await fill([{ key: cv.key, value: 'cv.pdf', file: { name: 'cv.pdf', type: 'application/pdf', data: btoa('%PDF') } }]);
+    expect(r.ok).toBe(true);
+    expect(document.getElementById('upload-wrapper')!.style.display).toBe('block');
+    expect(attached).toBe(true); // shown first, then attached
+    expect(submitted).toBe(false);
+  });
+});
+
 describe('uploads', () => {
   it('attaches files after every other field, since attaching may reload the page', async () => {
     document.body.innerHTML = '<label>Resume <input type="file" id="cv"></label><label>First name <input id="fn"></label>';
