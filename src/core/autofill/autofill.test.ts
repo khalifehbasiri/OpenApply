@@ -97,6 +97,12 @@ describe('Prompt Builder questions', () => {
     rows[0] = { ...rows[0], status: 'confirm', match: { ...rows[0].match, target: 'work.title', confidence: 0.5 }, instruction: { key: rows[0].field.key, value: 'Engineer' } };
     expect(promptRows(rows).map((r) => r.field.label)).toEqual(['Why are you interested in ATB?']);
   });
+
+  it('takes pay fields when the posting states no pay, but never current salary', () => {
+    const rows = run([field('Current Salary'), field('Expected Salary'), field('Desired pay'), field('Currency', { kind: 'select', options: opts('CAD', 'INR') })]);
+    expect(promptRows(rows).map((r) => r.field.label)).toEqual(['Expected Salary', 'Desired pay']);
+    expect(promptRows(rows, true)).toEqual([]);
+  });
 });
 
 describe('autofill resolution', () => {
