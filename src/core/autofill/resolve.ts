@@ -5,7 +5,7 @@ import type { KB } from '../learning/kb';
 import { asBullets, isEmpty, records, valueOf } from '../profile/model';
 import type { Profile, Rec, Value } from '../profile/types';
 import type { Match } from '../recognition/recognize';
-import { hasPhrase, normalize } from '../recognition/text';
+import { hasPhrase, looksLikeQuestion, normalize } from '../recognition/text';
 import { COUNTRY_CURRENCY, countriesIn, countryName, toCountryCode } from '../registry/countries';
 import { getField, getSection, policyOf, type FieldDef } from '../registry/fields';
 import { lookupSkill } from '../registry/skills';
@@ -359,6 +359,15 @@ function finalize(field: ScannedField, match: Match, r: ReturnType<typeof toInst
   const selected = status === 'ready' && match.confidence >= settings.confidenceThreshold && !(already && settings.keepPageValues);
   const note = same ? 'Already filled' : already && settings.keepPageValues ? 'The page already has a value; tick to overwrite' : r.note;
   return { field, match, status, display: r.display, instruction: r.instruction, note, selected };
+}
+
+/** Rows for the Prompt Builder: open-ended ones, plus any text box asking a real question that autofill could not answer confidently. */
+export function promptRows(rows: FillRow[]): FillRow[] {
+  return rows.filter((r) => {
+    if (r.status === 'openEnded') return true;
+    const asks = (r.field.kind === 'text' || r.field.kind === 'textarea') && looksLikeQuestion(r.field.label) && normalize(r.field.label).length > 15;
+    return asks && r.match.target !== 'ignore' && (!r.instruction || r.match.confidence < 0.75);
+  });
 }
 
 /** Resolve every field. Repeated canonical fields map to successive records (2nd "Company" -> 2nd job). */

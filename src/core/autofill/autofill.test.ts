@@ -6,7 +6,7 @@ import { emptyProfile, setValue } from '../profile/model';
 import type { Profile } from '../profile/types';
 import { recognize } from '../recognition/recognize';
 import { DEFAULT_SETTINGS, type Settings } from '../settings';
-import { applyPattern, matchOption, resolveAll, type JobContext } from './resolve';
+import { applyPattern, matchOption, promptRows, resolveAll, type JobContext } from './resolve';
 
 let n = 0;
 const field = (label: string, extra: Partial<ScannedField> = {}): ScannedField => ({ key: `oa${++n}`, kind: 'text', label, name: '', placeholder: '', autocomplete: '', context: '', options: [], required: false, value: '', ...extra });
@@ -87,6 +87,15 @@ describe('where you live and work status', () => {
     const pr = profile();
     pr.lists.workAuth[0] = { id: 'ca', country: 'CA', citizen: 'NO', permanentResident: 'YES', authorized: 'YES' };
     expect(run([field('What is your work status?', o)], { country: 'CA' }, {}, pr)[0].display).toBe('Permanent Resident');
+  });
+});
+
+describe('Prompt Builder questions', () => {
+  it('takes questions autofill could not answer confidently, not ones it did', () => {
+    const rows = run([field('Why are you interested in ATB?'), field('What is your work status?', { kind: 'select', options: opts('Canadian Citizen', 'Permanent Resident') }), field('Email')], { country: 'CA' });
+    // A weak guess (a site's generic attribute name, an old mapping) must not hide an essay question.
+    rows[0] = { ...rows[0], status: 'confirm', match: { ...rows[0].match, target: 'work.title', confidence: 0.5 }, instruction: { key: rows[0].field.key, value: 'Engineer' } };
+    expect(promptRows(rows).map((r) => r.field.label)).toEqual(['Why are you interested in ATB?']);
   });
 });
 
