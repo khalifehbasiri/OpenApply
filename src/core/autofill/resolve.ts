@@ -51,8 +51,27 @@ const DOC_KIND: Record<string, DocumentKind> = { 'documents.resume': 'resume', '
 
 const realOptions = (options: ScannedOption[]) => options.filter((o) => o.value !== '' && !PLACEHOLDER_OPTION.test(normalize(o.label)));
 
+// Answers forms word differently, in one place (normalized). Tried only when the saved wording matches no option.
+const SAME_ANSWER = [
+  ['man', 'male'],
+  ['woman', 'female'],
+  ['non binary', 'nonbinary', 'non binary non conforming'],
+  ['decline to self identify', 'prefer not to say', 'prefer not to answer', 'prefer not to disclose', 'decline to answer', 'don t want to disclose', 'do not wish to disclose', 'i don t wish to answer', 'not specified'],
+];
+
 /** Best option for a value: exact > option contains value > value contains option. Ambiguity returns null. */
 export function matchOption(options: ScannedOption[], value: string): ScannedOption | null {
+  const direct = matchWording(options, value);
+  if (direct) return direct;
+  const group = SAME_ANSWER.find((g) => g.includes(normalize(value)));
+  for (const other of group ?? []) {
+    const o = matchWording(options, other);
+    if (o) return o;
+  }
+  return null;
+}
+
+function matchWording(options: ScannedOption[], value: string): ScannedOption | null {
   const v = normalize(value);
   if (!v) return null;
   const scored = realOptions(options)
