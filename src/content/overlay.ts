@@ -61,6 +61,10 @@ iframe { display: block; width: min(400px, 100vw); height: 100%; border: 0; bord
 iframe.ready { opacity: 1; transform: none; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { iframe { transition: none; } }`;
 
+// Narrows the page so the panel sits beside it, not over it. On narrow windows the panel overlaps instead.
+// shortcut: the page's own position:fixed bars still span the full width, fix per site if one matters.
+const PUSH_CSS = `@media (min-width: 800px) { html { margin-right: 400px !important; } }`;
+
 let closePanel: (() => void) | null = null;
 
 /** Docks the panel on the right of the page, or closes it if it is open. Resolves false if it never loads. */
@@ -77,11 +81,14 @@ export function togglePanel(url: string, timeoutMs = 6000): Promise<boolean> {
   frame.title = 'OpenApply';
   frame.src = url;
   root.append(style, frame);
+  const push = document.createElement('style');
+  push.textContent = PUSH_CSS;
 
   return new Promise((resolve) => {
     const close = () => {
       removeEventListener('message', onMessage);
       host.remove();
+      push.remove();
       clearTimeout(timer);
       closePanel = null;
       resolve(false);
@@ -91,6 +98,7 @@ export function togglePanel(url: string, timeoutMs = 6000): Promise<boolean> {
       if (e.data?.openapply === 'ready') {
         clearTimeout(timer);
         frame.classList.add('ready');
+        document.documentElement.append(push);
         resolve(true);
       }
       if (e.data?.openapply === 'close') close();
