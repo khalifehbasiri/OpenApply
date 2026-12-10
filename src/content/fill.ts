@@ -123,7 +123,7 @@ async function fillWidget(widget: HTMLElement, answers: string[], key: string, d
   await sleep(150);
   const area = widget.parentElement ?? doc.body;
   const active = doc.activeElement;
-  const search = [active, ...area.querySelectorAll('input')].find((i): i is HTMLInputElement => i instanceof HTMLInputElement && visible(i));
+  const search = [active, ...area.querySelectorAll('input')].find((i): i is HTMLInputElement => i instanceof HTMLInputElement && !i.readOnly && visible(i));
   if (search) return { ...(await fillCombobox(search, answers, key, doc, timeoutMs)), key };
   for (const start = Date.now(); Date.now() - start < timeoutMs; await sleep(100)) {
     // The list the widget names (often drawn elsewhere in the page), else options beside it.
@@ -164,6 +164,8 @@ async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): 
   if (el instanceof HTMLInputElement && el.type === 'password') return { key: ins.key, ok: false, reason: 'Password fields are never filled' };
   for (const start = Date.now(); (el as HTMLInputElement).disabled && Date.now() - start < timeoutMs; ) await sleep(100);
   if ((el as HTMLInputElement).disabled) return { key: ins.key, ok: false, reason: 'Field is still locked: it may need another answer first' };
+  // A dropdown without search (Ant Design, showSearch off) keeps its input read-only: open it and click the option.
+  if (el instanceof HTMLInputElement && el.readOnly && el.getAttribute('role') === 'combobox') return fillWidget(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : standalone(el) ? el : null;
   if (widget) return fillWidget(widget, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);

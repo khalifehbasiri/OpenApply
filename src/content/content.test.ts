@@ -475,6 +475,30 @@ describe('Dayforce forms (Ant Design)', () => {
     expect(clicks).toEqual(['Add Employment History', 'Add Employment History']);
   });
 
+  it('labels questionnaire radios by their own question, not the fieldset around them all', () => {
+    const q = (n: number, text: string) =>
+      `<div><label>${n}. ${text}*</label><div class="ant-radio-group"><label><span><input type="radio" name="q${n}" value="1"></span><span>Yes</span></label><label><span><input type="radio" name="q${n}" value="0"></span><span>No</span></label></div></div>`;
+    document.body.innerHTML = `<fieldset><legend>Questionnaire 3 of 3 Screening Questionnaire</legend>${q(2, 'Are you legally entitled to work in the required country?')}${q(3, 'Are you fluent in English?')}</fieldset>`;
+    expect(scan().map((f) => [f.kind, f.label])).toEqual([
+      ['radio', '2. Are you legally entitled to work in the required country?*'],
+      ['radio', '3. Are you fluent in English?*'],
+    ]);
+  });
+
+  it('scans a dropdown without search (read-only input) and picks from its list', async () => {
+    document.body.innerHTML = `<div><label for="g">2. Gender</label><div class="ant-select"><input id="g" role="combobox" readonly aria-autocomplete="list" aria-controls="g_list"></div></div><div id="lists"></div>`;
+    const box = document.getElementById('g')!;
+    box.addEventListener('mousedown', () => {
+      document.getElementById('lists')!.innerHTML = '<div id="g_list"><div role="option">Male</div><div role="option">Female</div><div role="option">Decline to Answer</div></div>';
+      document.querySelectorAll('[role=option]').forEach((o) => o.addEventListener('click', () => box.setAttribute('data-picked', o.textContent!)));
+    });
+    const [f] = scan();
+    expect(f.label).toBe('2. Gender');
+    const [r] = await fill([{ key: f.key, value: 'Male' }], document, 1500);
+    expect(r).toMatchObject({ ok: true, value: 'Male' });
+    expect(box.getAttribute('data-picked')).toBe('Male');
+  });
+
   it('matches a country inside a dialing-code option', () => {
     expect(optionScore('CA +1 Canada', 'Canada')).toBeGreaterThan(0);
     expect(optionScore('Yes, if needed', 'No')).toBe(0);

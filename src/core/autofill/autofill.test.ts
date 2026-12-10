@@ -116,6 +116,12 @@ describe('Dayforce-style forms', () => {
     expect(otherRegionForm('Ontario')).toBe('ON');
   });
 
+  it('fills Confirm Email and the preferred contact method', () => {
+    const p = setValue(profile(), 'contact.preferredMethod', 'Mobile phone');
+    const rows = run([field('Confirm Email Address'), field('Preferred Contact Method', { kind: 'select', options: opts('Email', 'Mobile Phone', 'Home Phone') })], {}, {}, p);
+    expect(rows.map((r) => [r.status, r.display])).toEqual([['ready', 'ada@example.com'], ['ready', 'Mobile Phone']]);
+  });
+
   it('puts the resume only in the last upload box for it', () => {
     const docs: DocumentMeta[] = [{ id: 'd1', name: 'resume.pdf', kind: 'resume', mime: 'application/pdf', size: 1, importedAt: '', modifiedAt: '', version: 1, tags: [], roles: [], isDefault: true }];
     const fields = [field('Import Resume', { kind: 'file' }), field('Resume', { kind: 'file' })];
