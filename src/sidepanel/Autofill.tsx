@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScannedField } from '../content/types';
 import { findApplication, intentOf, upsertApplication, type SavedAnswer } from '../core/applications';
-import { emptyEntrySections, missingEntries, promptRows, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
+import { emptyEntrySections, missingEntries, promptRows, targetCounts, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
 import { loadBody } from '../core/documents/documents';
 import { addFormatRule, addMapping, classifyEdits, displayValue, fromDisplay, type EditSuggestion } from '../core/learning/learn';
 import { newId, now, records, setValue } from '../core/profile/model';
@@ -59,15 +59,18 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
 
   const custom = p.profile.data.lists.custom;
   const resolveRows = useCallback(
-    (fs: ScannedField[]) =>
+    (fs: ScannedField[], before?: Map<string, number>) =>
       resolveAll(
         fs,
         fs.map((f) => recognize(f, { kb: p.kb.data, host: p.host, custom: custom ?? [] })),
         { profile: p.profile.data, settings: p.settings, job: p.jobContext, kb: p.kb.data, docs: p.docs, answers: p.answers.data },
+        before,
       ),
     [custom, p.kb.data, p.host, p.profile.data, p.settings, p.jobContext, p.docs, p.answers.data],
   );
-  const rows = useMemo(() => (fields ? resolveRows(fields) : []), [fields, resolveRows]);
+  // Rows of entries added one at a time keep the record they were filled with (a site may put a new entry first).
+  const [pinned, setPinned] = useState<Map<string, FillRow>>(new Map());
+  const rows = useMemo(() => (fields ? resolveRows(fields).map((r) => pinned.get(r.field.key) ?? r) : []), [fields, resolveRows, pinned]);
   const { setQuestions } = p;
   useEffect(() => setQuestions(promptRows(rows, !!p.job?.salary).map((r) => ({ key: r.field.key, frameId: r.field.frameId ?? 0, text: r.field.label, maxLength: r.field.maxLength }))), [rows, setQuestions, p.job?.salary]);
 
@@ -95,9 +98,29 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
       await new Promise((r) => setTimeout(r, 800)); // let the new entries render
       fs = await scanTab(tabId);
     }
-    let added = 0;
-    for (const m of missingEntries(resolveRows(fs), p.profile.data)) added += await addEntriesTab(tabId, m.frameId, m.key, m.add, m.words);
-    return added ? scanTab(tabId) : fs;
+    return fs;
+  };
+
+  /** One entry at a time: Add, fill the new fields with the next record, then Add again. Returns every field now on the page. */
+  const fillMoreEntries = async (tabId: number, fs: ScannedField[], all: FillRow[]) => {
+    const pins = new Map<string, FillRow>();
+    for (let round = 0; round < 20; round++) {
+      const [m] = missingEntries(all, p.profile.data);
+      if (!m || !(await addEntriesTab(tabId, m.frameId, m.key, 1, m.words))) break;
+      await new Promise((r) => setTimeout(r, 500));
+      const after = await scanTab(tabId);
+      const known = new Set(fs.map((f) => f.key));
+      const fresh = resolveRows(after.filter((f) => !known.has(f.key)), targetCounts(all));
+      // The click must have produced a recognized entry, or clicking again would only stack empty ones.
+      const still = missingEntries([...all, ...fresh], p.profile.data).find((x) => x.section === m.section)?.add ?? 0;
+      if (!fresh.length || still >= m.add) break;
+      for (const r of fresh) pins.set(r.field.key, r);
+      const ready = fresh.filter((r) => r.selected && r.instruction);
+      if (ready.length) await fillRows(ready, [...all, ...fresh]);
+      [fs, all] = [after, [...all, ...fresh]];
+    }
+    setPinned(pins);
+    return fs;
   };
 
   const scan = () =>
@@ -142,9 +165,11 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
       setFilled(new Map());
       setFailures({});
       setSuggestions(null);
+      setPinned(new Map());
       const all = resolveRows(fs);
       const ready = all.filter((r) => r.selected && r.instruction);
       if (ready.length) await fillRows(ready, all);
+      setFields(await fillMoreEntries(tabId, fs, all));
     });
 
   const learn = () =>

@@ -53,7 +53,9 @@ export function widgetOf(el: Element): HTMLElement | null {
 /** A combobox that is not a form control, does not hold one, and is not drawn over a hidden <select> (those go through the select). */
 export function standalone(el: Element): boolean {
   if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return false;
-  if (el.getAttribute('role') !== 'combobox' || el.querySelector('input, select, textarea')) return false;
+  // A <div role=combobox> (Rippling) or a button that opens a list (Workday's "Select One").
+  const opensList = el.getAttribute('role') === 'combobox' || (el instanceof HTMLButtonElement && el.getAttribute('aria-haspopup') === 'listbox');
+  if (!opensList || el.querySelector('input, select, textarea')) return false;
   const select = [el.previousElementSibling, el.parentElement?.previousElementSibling].find((s) => s instanceof HTMLSelectElement);
   return !(select && widgetOf(select) === el);
 }
@@ -87,7 +89,7 @@ function labelFor(el: HTMLElement): string {
   );
 }
 
-const CONTROL = 'input:not([type="hidden"]), select, textarea, [role="combobox"]';
+const CONTROL = 'input:not([type="hidden"]), select, textarea, [role="combobox"], button[aria-haspopup="listbox"]';
 
 /** Text immediately before the control, for forms that skip <label>. */
 function nearbyText(el: HTMLElement): string {
@@ -184,7 +186,7 @@ const base = (el: HTMLElement) => ({
 export function scan(doc: Document = document): ScannedField[] {
   const fields: ScannedField[] = [];
   const groups = new Map<string, HTMLInputElement[]>();
-  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"]')].filter((el) => (!(el as HTMLInputElement).disabled || dependent(el)) && (!(el as HTMLInputElement).readOnly || el.getAttribute('role') === 'combobox') && (visible(el) || widgetOf(el)));
+  const els = [...doc.querySelectorAll<HTMLElement>('input, select, textarea, [role="combobox"], button[aria-haspopup="listbox"]')].filter((el) => (!(el as HTMLInputElement).disabled || dependent(el)) && (!(el as HTMLInputElement).readOnly || el.getAttribute('role') === 'combobox') && (visible(el) || widgetOf(el)));
 
   for (const el of els) {
     if (standalone(el)) {

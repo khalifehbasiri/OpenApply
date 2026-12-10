@@ -118,11 +118,19 @@ const press = (el: Element) => {
   (el as HTMLElement).click();
 };
 
-const key = (el: Element, k: string) => {
-  for (const type of ['keydown', 'keypress', 'keyup']) el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k, keyCode: k === 'Enter' ? 13 : 27, bubbles: true, cancelable: true }));
+/** A key press sites can read: Chrome drops keyCode from a script's event options, so it is set on the event itself. */
+const key = (el: Element, k: 'Enter' | 'Escape') => {
+  const code = k === 'Enter' ? 13 : 27;
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    const e = new KeyboardEvent(type, { key: k, code: k, bubbles: true, cancelable: true });
+    for (const p of ['keyCode', 'which', 'charCode']) Object.defineProperty(e, p, { get: () => (p === 'charCode' && type !== 'keypress' ? 0 : code) });
+    el.dispatchEvent(e);
+  }
 };
 
-/** A picker that takes one item at a time (Workday skills): type it, press Enter, click its result, then the next. */
+const chosen = (o: HTMLElement) => !o.isConnected || !visible(o) || o.getAttribute('aria-selected') === 'true' || !!o.querySelector('input:checked');
+
+/** A search prompt that takes one item at a time (Workday skills, school): type it, Enter to search, Enter to confirm the match (else click it), then the next. */
 async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc: Document, timeoutMs: number): Promise<FillResult> {
   const added: string[] = [];
   for (const item of items) {
@@ -137,7 +145,12 @@ async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc:
       if (best && optionScore(best.textContent ?? '', item) >= 80) picked = best;
     }
     if (picked) {
-      press(picked);
+      // Highlight the match, confirm it with Enter; click only if that did not take.
+      picked.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      el.focus();
+      key(el, 'Enter');
+      await sleep(300);
+      if (!chosen(picked)) press(picked);
       added.push(item);
       await sleep(200);
     } else {
@@ -146,7 +159,7 @@ async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc:
     }
   }
   el.blur();
-  if (!added.length) return { key: k, ok: false, reason: 'None of your skills were found in its list' };
+  if (!added.length) return { key: k, ok: false, reason: `Not found in its list: ${items.join(', ')}` };
   return { key: k, ok: true, value: added.length < items.length ? `${added.join(', ')} (${items.length - added.length} not in its list)` : added.join(', ') };
 }
 
@@ -161,7 +174,8 @@ async function fillWidget(widget: HTMLElement, answers: string[], key: string, d
   for (const start = Date.now(); Date.now() - start < timeoutMs; await sleep(100)) {
     // The list the widget names (often drawn elsewhere in the page), else options beside it.
     const list = doc.getElementById(widget.getAttribute('aria-controls') ?? widget.getAttribute('aria-owns') ?? '') ?? area;
-    const opts = [...list.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+    let opts = [...list.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+    if (!opts.length) opts = [...doc.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].filter(visible); // drawn in a popup elsewhere (Workday)
     const opt = answers.map((a) => bestOption(opts, a)).find(Boolean);
     if (opt) {
       press(opt);
@@ -199,6 +213,9 @@ async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): 
   if ((el as HTMLInputElement).disabled) return { key: ins.key, ok: false, reason: 'Field is still locked: it may need another answer first' };
   // A dropdown without search (Ant Design, showSearch off) keeps its input read-only: open it and click the option.
   if (el instanceof HTMLInputElement && Array.isArray(ins.value) && !['checkbox', 'radio', 'file'].includes(el.type)) return fillTokens(el, ins.value, ins.key, doc, timeoutMs);
+  // A search prompt without combobox roles (Workday's School, Field of Study): typing alone is not an answer.
+  if (el instanceof HTMLInputElement && (el.getAttribute('data-uxi-widget-type') === 'selectinput' || el.getAttribute('aria-haspopup') === 'listbox') && !isCombobox(el))
+    return fillTokens(el, [String(ins.value), ...(ins.alternatives ?? [])].slice(0, 1), ins.key, doc, timeoutMs);
   if (el instanceof HTMLInputElement && el.readOnly && el.getAttribute('role') === 'combobox') return fillWidget(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : standalone(el) ? el : null;
