@@ -3,6 +3,8 @@ import { intentOf, type SavedAnswer } from '../core/applications';
 import { loadBody, pickDocument } from '../core/documents/documents';
 import { newId, now } from '../core/profile/model';
 import { buildPrompt, parseAnswers } from '../core/prompt/builder';
+import { salaryLabel } from '../core/job/insights';
+import { countryName } from '../core/registry/countries';
 import { EmptyState, Switch, useToast } from '../ui/components';
 import { DocumentViewer } from '../ui/DocumentViewer';
 import { usePanel } from './context';
@@ -42,7 +44,7 @@ export function Prompt() {
     const text = resumeId ? ((await loadBody(resumeId))?.text ?? '') : '';
     setPrompt(
       buildPrompt({
-        job: { title: p.job?.title, company: p.job?.company, description: p.job?.description },
+        job: { title: p.job?.title, company: p.job?.company, description: p.job?.description, location: p.job?.location, country: p.jobCountry ? countryName(p.jobCountry) : undefined, salary: salaryLabel(p.job?.salary) },
         resumeText: text,
         profile: p.profile.data,
         questions: active.map((q) => q.text),

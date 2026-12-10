@@ -5,7 +5,7 @@ import { normalize } from '../recognition/text';
 import { FIELDS, getSection, policyOf, type FieldDef } from '../registry/fields';
 
 export interface PromptInput {
-  job: { title?: string; company?: string; description?: string };
+  job: { title?: string; company?: string; description?: string; location?: string; country?: string; salary?: string };
   resumeText?: string;
   profile: Profile;
   questions: string[];
@@ -14,6 +14,19 @@ export interface PromptInput {
   /** Explicit, per-prompt opt-in for the "Additional information" section. */
   includeAdditional: boolean;
   experienceLimit?: number;
+}
+
+const SALARY_QUESTION = /\b(salary|salaries|compensation|pay (range|expectations?)|expected pay|wage|hourly rate|rate expectations?)\b/i;
+
+/** The one exception to "use only facts below": a salary answer needs outside numbers when the posting gives none. */
+function salaryRule(job: PromptInput['job']): string {
+  if (job.salary) return `Salary questions: the posting states the pay (${job.salary}). Answer with a range inside it, in the same currency and unit.`;
+  const role = [job.title, job.company && `at ${job.company}`, job.location || job.country ? `in ${[job.location, job.country].filter(Boolean).join(', ')}` : ''].filter(Boolean).join(' ');
+  return [
+    `Salary questions: the posting gives no pay range. Base the number on real, published pay for ${role || 'this role'}: the company's own pay-transparency postings, or reported salaries for this company and role (Glassdoor, Levels.fyi, Indeed and similar).`,
+    'If you find nothing for this company, use a realistic market range for the same title, seniority and location instead.',
+    'This is the only place you may use numbers that are not in the context. Give a range in the local currency per year (for example "85,000-95,000 CAD"), with no explanation unless the question asks for one.',
+  ].join(' ');
 }
 
 const MAX_DESCRIPTION = 12_000;
@@ -82,8 +95,10 @@ export function buildPrompt(input: PromptInput): string {
   const style = [writing('tone') && `Tone: ${writing('tone')}.`, writing('length') && `Length per answer: ${writing('length')}.`].filter(Boolean).join(' ');
   if (style) out.push(style);
   if (!isEmpty(writing('instructions'))) out.push(`My instructions: ${clean(String(writing('instructions')))}`);
+  if (questions.some((q) => SALARY_QUESTION.test(q))) out.push(salaryRule(job));
 
-  out.push('', '## The job', [job.title && `Title: ${job.title}`, job.company && `Company: ${job.company}`].filter(Boolean).join('\n'));
+  const where = [job.location, job.country].filter(Boolean).join(', ');
+  out.push('', '## The job', [job.title && `Title: ${job.title}`, job.company && `Company: ${job.company}`, where && `Location: ${where}`, job.salary && `Pay stated in the posting: ${job.salary}`].filter(Boolean).join('\n'));
   if (job.description) out.push('Description:', '"""', clean(job.description.slice(0, MAX_DESCRIPTION)), '"""');
   if (input.resumeText) out.push('', '## My resume', '"""', clean(input.resumeText.slice(0, MAX_RESUME)), '"""');
   const background = professionalContext(profile);
