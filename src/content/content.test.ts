@@ -551,16 +551,17 @@ describe('Workday sections that start empty', () => {
     const results = document.getElementById('results')!;
     const searched: string[] = [];
     box.addEventListener('keydown', (e) => {
+      if (e.keyCode === 27) results.innerHTML = ''; // Escape closes the results
       if (e.keyCode !== 13) return; // like Workday: only the key code counts
       const first = results.querySelector('li');
       if (first) {
-        document.getElementById('pills')!.append(`${first.textContent};`); // Enter confirms the highlighted result
+        if (first.textContent !== 'No Items.') document.getElementById('pills')!.append(`${first.textContent};`); // Enter confirms the highlighted result
         results.innerHTML = '';
         return;
       }
       searched.push(box.value);
       const hits = ['JavaScript', 'Java', 'Python'].filter((s) => s.toLowerCase().startsWith(box.value.toLowerCase()));
-      results.innerHTML = hits.map((h) => `<li role="option">${h}</li>`).join('');
+      results.innerHTML = (hits.length ? hits : ['No Items.']).map((h) => `<li role="option">${h}</li>`).join('');
     });
     const [r] = await fill([{ key: scan()[0].key, value: ['JavaScript', 'Cobol', 'Python'] }], document, 400);
     expect(searched).toEqual(['JavaScript', 'Cobol', 'Python']);
@@ -611,5 +612,21 @@ describe('uploads', () => {
     const res = await fill([{ key: cv.key, value: '', file: { name: 'cv.pdf', type: 'application/pdf', data: btoa('%PDF') } }, { key: fn.key, value: 'Ada' }], document);
     expect(order).toEqual(['fn', 'cv']);
     expect(res.map((r) => r.key)).toEqual([cv.key, fn.key]); // results keep the order asked for
+  });
+});
+
+describe('search prompts whose results cannot be read', () => {
+  it('confirms the top result with a second Enter', async () => {
+    document.body.innerHTML = `<div><label for="sk">Type to Add Skills</label><input id="sk"></div><div id="pills"></div>`;
+    const box = document.getElementById('sk') as HTMLInputElement;
+    let open = false;
+    box.addEventListener('keydown', (e) => {
+      if (e.keyCode !== 13) return;
+      if (open) document.getElementById('pills')!.append(`${box.value};`); // results drawn without option roles
+      open = !open;
+    });
+    const [r] = await fill([{ key: scan()[0].key, value: ['Java', 'Python'] }], document, 300);
+    expect(document.getElementById('pills')!.textContent).toBe('Java;Python;');
+    expect(r.ok).toBe(true);
   });
 });
