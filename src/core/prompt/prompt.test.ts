@@ -7,6 +7,7 @@ describe('character limits', () => {
     const p = buildPrompt({ job: {}, profile: emptyProfile(), questions: ['Why us?', 'Anything else?'], limits: [500, undefined], includeAdditional: false });
     expect(p).toContain('Q1. Why us? (hard limit: 500 characters including spaces; stay under it)');
     expect(p).toContain('Q2. Anything else?\n');
+    expect(p).toContain('### Q1. Why us?\n<your answer>');
   });
 });
 
@@ -51,7 +52,7 @@ describe('prompt builder', () => {
     expect(prompt).toContain('Vector search engine');
     expect(prompt.indexOf('Vector search engine')).toBeLessThan(prompt.indexOf('Knitting') === -1 ? Infinity : prompt.indexOf('Knitting'));
     expect(prompt).toContain('Q1. Why do you want to work at Northwind?');
-    expect(prompt).toContain('### Answer 2');
+    expect(prompt).toMatch(/^### Q2. /m);
     expect(prompt).toContain('Tone: Warm.');
   });
 
@@ -73,5 +74,9 @@ describe('answer importer', () => {
     expect(parseAnswers(reply, 2)).toEqual(['Because search.', 'Scaling a cluster.\nIt was hard.']);
     expect(parseAnswers('**Answer 2:**\nTwo\n**Answer 1:**\nOne', 2)).toEqual(['One', 'Two']);
     expect(parseAnswers('Just one answer.', 1)).toEqual(['Just one answer.']);
+    // The current format: each question as its heading, the answer below it.
+    const asked = '### Q1. Why are you interested in ATB?\nTheir credit risk team.\n\n### Q2. Describe a data quality issue (Q3 2024)?\nDuplicate rows.\nFixed upstream.';
+    expect(parseAnswers(asked, 2)).toEqual(['Their credit risk team.', 'Duplicate rows.\nFixed upstream.']);
+    expect(parseAnswers('**Q1. Why us?**\nOne', 1)).toEqual(['One']);
   });
 });

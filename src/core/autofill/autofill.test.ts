@@ -176,6 +176,7 @@ describe('autofill resolution', () => {
     expect(matchOption(opts("Bachelor's Degree", "Master's Degree"), 'Bachelor')?.label).toBe("Bachelor's Degree");
     expect(matchOption(opts('JavaScript'), 'Java')).toBeNull();
     expect(matchOption(opts('Yes', 'Yes, with conditions'), 'Yes')?.label).toBe('Yes');
+    expect(matchOption(opts('High School', 'Bachelors', 'Masters'), 'Bachelor')?.label).toBe('Bachelors');
   });
 });
 
