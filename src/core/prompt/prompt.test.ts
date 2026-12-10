@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { emptyProfile, setValue } from '../profile/model';
 import { buildPrompt, parseAnswers } from './builder';
 
+describe('character limits', () => {
+  it("tells the AI each box's limit", () => {
+    const p = buildPrompt({ job: {}, profile: emptyProfile(), questions: ['Why us?', 'Anything else?'], limits: [500, undefined], includeAdditional: false });
+    expect(p).toContain('Q1. Why us? (hard limit: 500 characters including spaces; stay under it)');
+    expect(p).toContain('Q2. Anything else?\n');
+  });
+});
+
 function profile() {
   let p = emptyProfile();
   p = setValue(p, 'personal.legalFirstName', 'Augusta');

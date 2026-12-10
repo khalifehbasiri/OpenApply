@@ -28,7 +28,7 @@ export interface PanelData {
   applications: Rec<Application[]>;
   proposals: Rec<Proposal[]>;
   /** Open-ended questions found by the last scan: [row key, frameId, question]. */
-  questions: { key: string; frameId: number; text: string }[];
+  questions: { key: string; frameId: number; text: string; maxLength?: number }[];
   setQuestions: (q: PanelData['questions']) => void;
 }
 

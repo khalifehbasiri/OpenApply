@@ -30,6 +30,18 @@ beforeEach(() => {
 });
 
 describe('scanner', () => {
+  it('reads character limits from maxlength, hints and counters', () => {
+    document.body.innerHTML = `<form>
+      <label for="a">Why us?</label><textarea id="a" maxlength="500"></textarea>
+      <label for="b">Tell us more</label><textarea id="b" aria-describedby="bh"></textarea><p id="bh">Maximum 1,000 characters.</p>
+      <label for="c">Anything else?</label><div><textarea id="c"></textarea><span>0/250</span></div>
+      <label for="d">Notes</label><textarea id="d" placeholder="300 characters max"></textarea>
+      <label for="e">Summary</label><textarea id="e"></textarea>
+    </form>`;
+    expect(scan().map((f) => f.maxLength)).toEqual([500, 1000, 250, 300, undefined]);
+  });
+
+
   it('describes visible fields with labels and context, without values from the profile', () => {
     const fields = scan();
     const byLabel = Object.fromEntries(fields.map((f) => [f.label, f]));

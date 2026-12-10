@@ -35,6 +35,8 @@ export interface ScannedField {
   options: ScannedOption[];
   required: boolean;
   value: string | string[];
+  /** Most characters the box takes: its maxlength, or a "max 500 characters" / "0/500" hint beside it. */
+  maxLength?: number;
 }
 
 export interface FillInstruction {

@@ -12,6 +12,7 @@ interface Question {
   text: string;
   key?: string;
   frameId?: number;
+  maxLength?: number;
   on: boolean;
 }
 
@@ -45,6 +46,7 @@ export function Prompt() {
         resumeText: text,
         profile: p.profile.data,
         questions: active.map((q) => q.text),
+        limits: active.map((q) => q.maxLength),
         includeAdditional,
       }),
     );
@@ -100,7 +102,10 @@ export function Prompt() {
               checked={q.on}
               onChange={() => (q.key ? setOff((s) => (s.has(q.text) ? new Set([...s].filter((x) => x !== q.text)) : new Set([...s, q.text]))) : setManual((m) => m.map((x) => (x === q ? { ...x, on: !x.on } : x))))}
             />
-            <span>{q.text}</span>
+            <span>
+              {q.text}
+              {q.maxLength && <span className="faint"> · max {q.maxLength.toLocaleString()} characters</span>}
+            </span>
           </label>
         ))}
         <form
@@ -173,9 +178,16 @@ export function Prompt() {
                 {q.text}
               </div>
               <textarea className="input" rows={5} value={answers[i] ?? ''} onChange={(e) => setAnswers((a) => a.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Answer to ${q.text}`} />
+              {q.maxLength && (answers[i] ?? '').length > q.maxLength ? (
+                <p className="small" role="alert" style={{ color: 'var(--danger)' }}>
+                  {(answers[i] ?? '').length.toLocaleString()} of {q.maxLength.toLocaleString()} characters. Shorten it, or the site will cut it off.
+                </p>
+              ) : (
+                q.maxLength && <p className="small faint">{(answers[i] ?? '').length.toLocaleString()} of {q.maxLength.toLocaleString()} characters</p>
+              )}
               <div className="row">
                 {q.key && (
-                  <button className="btn sm" disabled={!answers[i]} onClick={() => fillAnswer(q, answers[i])}>
+                  <button className="btn sm" disabled={!answers[i] || (!!q.maxLength && answers[i].length > q.maxLength)} onClick={() => fillAnswer(q, answers[i])}>
                     Fill into page
                   </button>
                 )}
