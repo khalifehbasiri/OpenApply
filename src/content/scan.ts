@@ -101,6 +101,23 @@ function contextOf(el: HTMLElement): string {
   return parts.join(' | ').slice(0, 200);
 }
 
+/** The box's character limit: maxlength, else a hint in its description, placeholder or the counter right after it. */
+function limitOf(el: HTMLElement): number | undefined {
+  const max = (el as HTMLInputElement).maxLength;
+  if (max > 0 && max < 100000) return max;
+  const doc = el.ownerDocument;
+  const described = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).map((id) => (id ? textOf(doc.getElementById(id)) : ''));
+  const after = [el.nextElementSibling, el.parentElement?.nextElementSibling].map((n) => (n && !n.querySelector('input, select, textarea') ? textOf(n) : ''));
+  for (const t of [...described, clean(el.getAttribute('placeholder')), ...after]) {
+    const m =
+      t.match(/(?:max(?:imum)?|up to|limit(?:ed)? to|no more than|at most)\s*:?\s*(\d[\d,]{1,5})\s*(?:characters|chars)\b/i) ?? // "Max 500 characters"
+      t.match(/\b(\d[\d,]{1,5})\s*(?:characters?|chars)\s*(?:max(?:imum)?|limit|or less|or fewer)\b/i) ?? // "500 characters max"
+      t.match(/^\s*\d{1,5}\s*\/\s*(\d[\d,]{1,5})(?:\s*(?:characters|chars))?\s*$/i); // a "0/500" counter
+    if (m) return Number(m[1].replace(/,/g, ''));
+  }
+  return undefined;
+}
+
 function kindOf(el: HTMLElement): FieldKind | null {
   if (el instanceof HTMLTextAreaElement) return 'textarea';
   if (el instanceof HTMLSelectElement) return el.multiple ? 'multiselect' : 'select';
@@ -120,6 +137,7 @@ const base = (el: HTMLElement) => ({
   autocomplete: clean(el.getAttribute('autocomplete')),
   context: contextOf(el),
   required: (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true',
+  maxLength: limitOf(el),
 });
 
 /** Describe every visible, enabled form control in this document. */

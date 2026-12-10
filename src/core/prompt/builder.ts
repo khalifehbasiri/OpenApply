@@ -9,6 +9,8 @@ export interface PromptInput {
   resumeText?: string;
   profile: Profile;
   questions: string[];
+  /** Character limit of each question's box, same order as questions. */
+  limits?: (number | undefined)[];
   /** Explicit, per-prompt opt-in for the "Additional information" section. */
   includeAdditional: boolean;
   experienceLimit?: number;
@@ -67,7 +69,8 @@ export function buildPrompt(input: PromptInput): string {
   const strings = profileStrings(profile, PROMPT_REDACT_SECTIONS, 4);
   const clean = (t: string) => redact(t, strings);
   const writing = (k: string) => valueOf(profile, `writing.${k}`);
-  const questions = input.questions.map((q) => q.trim()).filter(Boolean);
+  const asked = input.questions.map((q, i) => ({ q: q.trim(), max: input.limits?.[i] })).filter((x) => x.q);
+  const questions = asked.map((x) => x.q);
   const relevant = rankExperience(profile, `${job.title ?? ''} ${job.description ?? ''} ${questions.join(' ')}`, input.experienceLimit);
 
   const out: string[] = [
@@ -90,7 +93,7 @@ export function buildPrompt(input: PromptInput): string {
     const extra = FIELDS.filter((f) => f.section === 'additional').map((f) => [f.label, valueOf(profile, f.id)] as const).filter(([, v]) => !isEmpty(v));
     if (extra.length) out.push('', '## Additional context I chose to share', ...extra.map(([l, v]) => `${l}: ${clean(show(v))}`));
   }
-  out.push('', '## Questions', ...questions.map((q, i) => `Q${i + 1}. ${q}`));
+  out.push('', '## Questions', ...asked.map(({ q, max }, i) => `Q${i + 1}. ${q}${max ? ` (hard limit: ${max} characters including spaces; stay under it)` : ''}`));
   out.push('', '## Output format', 'Reply with each answer under its own heading, exactly like this and nothing else:', ...questions.map((_, i) => `### Answer ${i + 1}\n<answer to Q${i + 1}>`));
   return out.join('\n');
 }
