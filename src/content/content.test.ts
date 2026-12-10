@@ -545,21 +545,50 @@ describe('Workday sections that start empty', () => {
     expect([r.ok, picker]).toEqual([true, false]);
   });
 
-  it('adds skills one at a time: type, Enter, click the result', async () => {
+  it('adds skills one at a time: type, Enter to search, Enter to confirm', async () => {
     document.body.innerHTML = `<div><label for="sk">Type to Add Skills</label><input id="sk"></div><ul id="results"></ul><div id="pills"></div>`;
     const box = document.getElementById('sk') as HTMLInputElement;
-    const typed: string[] = [];
+    const results = document.getElementById('results')!;
+    const searched: string[] = [];
     box.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      typed.push(box.value);
+      if (e.keyCode !== 13) return; // like Workday: only the key code counts
+      const first = results.querySelector('li');
+      if (first) {
+        document.getElementById('pills')!.append(`${first.textContent};`); // Enter confirms the highlighted result
+        results.innerHTML = '';
+        return;
+      }
+      searched.push(box.value);
       const hits = ['JavaScript', 'Java', 'Python'].filter((s) => s.toLowerCase().startsWith(box.value.toLowerCase()));
-      document.getElementById('results')!.innerHTML = hits.map((h) => `<li role="option">${h}</li>`).join('');
-      document.querySelectorAll('#results li').forEach((li) => li.addEventListener('click', () => (document.getElementById('pills')!.append(`${li.textContent};`), (document.getElementById('results')!.innerHTML = ''))));
+      results.innerHTML = hits.map((h) => `<li role="option">${h}</li>`).join('');
     });
     const [r] = await fill([{ key: scan()[0].key, value: ['JavaScript', 'Cobol', 'Python'] }], document, 400);
-    expect(typed).toEqual(['JavaScript', 'Cobol', 'Python']);
+    expect(searched).toEqual(['JavaScript', 'Cobol', 'Python']);
     expect(document.getElementById('pills')!.textContent).toBe('JavaScript;Python;');
     expect(r).toMatchObject({ ok: true, value: 'JavaScript, Python (1 not in its list)' });
+  });
+
+  it("fills Workday's button dropdown and its search prompt", async () => {
+    document.body.innerHTML = `<div><label for="deg">Degree</label><button id="deg" type="button" aria-haspopup="listbox">Select One</button></div>
+      <div><label for="sch">School or University</label><input id="sch" data-uxi-widget-type="selectinput" placeholder="Search"></div><div id="popup"></div>`;
+    const popup = document.getElementById('popup')!;
+    const deg = document.getElementById('deg')!;
+    deg.addEventListener('click', () => {
+      popup.innerHTML = '<ul role="listbox"><li role="option">High School</li><li role="option">Bachelors Degree</li></ul>';
+      popup.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => ((deg.textContent = li.textContent), (popup.innerHTML = ''))));
+    });
+    const sch = document.getElementById('sch') as HTMLInputElement;
+    sch.addEventListener('keydown', (e) => {
+      if (e.keyCode !== 13) return;
+      const hit = popup.querySelector('li');
+      if (hit) return void ((sch.dataset.picked = hit.textContent!), (popup.innerHTML = ''));
+      popup.innerHTML = `<ul role="listbox"><li role="option">${sch.value} University</li></ul>`;
+    });
+    const fields = scan();
+    expect(fields.map((f) => [f.label, f.value])).toEqual([['Degree', ''], ['School or University', '']]);
+    const res = await fill([{ key: fields[0].key, value: 'Bachelors Degree' }, { key: fields[1].key, value: 'Carleton' }], document, 600);
+    expect(res.map((r) => r.ok)).toEqual([true, true]);
+    expect([deg.textContent, sch.dataset.picked]).toEqual(['Bachelors Degree', 'Carleton University']);
   });
 
   it('names a generic upload by its section heading', () => {

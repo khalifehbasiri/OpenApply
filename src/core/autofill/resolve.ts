@@ -418,8 +418,9 @@ export function promptRows(rows: FillRow[], postedPay = false): FillRow[] {
 }
 
 /** Resolve every field. Repeated canonical fields map to successive records (2nd "Company" -> 2nd job). */
-export function resolveAll(fields: ScannedField[], matches: Match[], ctx: ResolveContext): FillRow[] {
-  const seen = new Map<string, number>();
+/** `before`: how many of each field the page already had, so fields of a newly added entry take the next record. */
+export function resolveAll(fields: ScannedField[], matches: Match[], ctx: ResolveContext, before?: Map<string, number>): FillRow[] {
+  const seen = new Map<string, number>(before);
   const pageHasPassword = fields.some((f) => f.kind === 'password');
   const rows = fields.map((f, i) => {
     const t = matches[i].target ?? '';
@@ -453,6 +454,9 @@ export function sites(profile: Profile): string[] {
 
 /** A box that just asks for a URL, as each entry of a Websites list does. */
 export const GENERIC_SITE = /^(url|website|web address|link|site)( url)?$/;
+/** How many fields resolved to each target: the starting count for an entry added later. */
+export const targetCounts = (rows: FillRow[]) => rows.reduce((m, r) => m.set(r.match.target ?? '', (m.get(r.match.target ?? '') ?? 0) + 1), new Map<string, number>());
+
 const isSiteRow = (r: FillRow) => !!r.match.target?.startsWith('links.') && r.match.target !== 'links.linkedin' && GENERIC_SITE.test(normalize(r.field.label));
 
 const entryRows = (rows: FillRow[], section: string) => (section === 'websites' ? rows.filter(isSiteRow) : rows.filter((r) => r.match.target?.startsWith(`${section}.`)));

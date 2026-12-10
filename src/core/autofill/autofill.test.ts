@@ -7,7 +7,7 @@ import type { Profile } from '../profile/types';
 import { recognize } from '../recognition/recognize';
 import { DEFAULT_SETTINGS, type Settings } from '../settings';
 import { otherRegionForm } from '../registry/countries';
-import { applyPattern, emptyEntrySections, matchOption, missingEntries, promptRows, resolveAll, type JobContext } from './resolve';
+import { applyPattern, emptyEntrySections, matchOption, missingEntries, promptRows, resolveAll, targetCounts, type JobContext } from './resolve';
 
 let n = 0;
 const field = (label: string, extra: Partial<ScannedField> = {}): ScannedField => ({ key: `oa${++n}`, kind: 'text', label, name: '', placeholder: '', autocomplete: '', context: '', options: [], required: false, value: '', ...extra });
@@ -135,6 +135,15 @@ describe('Dayforce-style forms', () => {
     const [picker, box] = run([field('Type to Add Skills'), field('Skills', { kind: 'textarea' })]);
     expect(picker.instruction?.value).toEqual(['JavaScript', 'Python', 'React', 'PostgreSQL']);
     expect(box.instruction?.value).toBe('JavaScript, Python, React, PostgreSQL');
+  });
+
+  it('gives a newly added entry the next record, wherever the site puts it', () => {
+    const first = run([field('Company')]);
+    expect(first[0].instruction?.value).toBe('Analytical Engines Ltd');
+    const f = field('Company');
+    const ctx = { profile: profile(), settings: DEFAULT_SETTINGS, job: { host: 'x' }, kb: emptyKB(), docs: [], answers: [] };
+    const [added] = resolveAll([f], [recognize(f, { kb: ctx.kb, host: 'x', custom: [] })], ctx, targetCounts(first));
+    expect(added.instruction?.value).toBe('Difference Co');
   });
 
   it('puts the resume only in the last upload box for it', () => {
