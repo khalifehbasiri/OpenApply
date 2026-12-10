@@ -102,6 +102,13 @@ export const FIELDS: FieldDef[] = [
   f('address', 'city', 'City', 'text', { core: true, aliases: ['city', 'town', 'city town', 'locality'], autocomplete: ['address-level2'] }),
   f('address', 'county', 'County or district', 'text', { aliases: ['county', 'district'] }),
   f('address', 'postalCode', 'Postal or ZIP code', 'text', { core: true, aliases: ['zip', 'zip code', 'postal code', 'postcode', 'zip postal code', 'postal zip code'], autocomplete: ['postal-code'] }),
+  // Answered per question by finding your city, province or country in it (core/autofill/resolve.ts).
+  f('address', 'residesIn', 'Lives in the place asked about', 'tristate', {
+    computed: true,
+    contextual: true,
+    derive: () => undefined, // needs the question's wording, which only the resolver has
+    aliases: ['currently reside in', 'do you reside in', 'reside in', 'currently live in', 'do you live in', 'live in', 'currently located in', 'are you located in', 'are you based in', 'reside within', 'live within', 'reside outside', 'live outside'],
+  }),
   f('address', 'timezone', 'Current time zone', 'timezone', { aliases: ['time zone', 'timezone', 'current time zone'] }),
   f('address', 'location', 'Location (city, region, country)', 'text', {
     computed: true,
@@ -286,6 +293,20 @@ export const FIELDS: FieldDef[] = [
       if (r.sponsorshipNow === 'YES' || r.sponsorshipFuture === 'YES') return 'YES';
       if (r.sponsorshipNow === 'NO' && r.sponsorshipFuture === 'NO') return 'NO';
       return undefined;
+    },
+  }),
+  f('workAuth', 'status', 'Work status', 'text', {
+    computed: true,
+    contextual: true,
+    policy: { confirm: false },
+    aliases: ['work status', 'citizenship status', 'residency status', 'legal status', 'work eligibility status', 'employment eligibility', 'status in canada', 'current status'],
+    derive: (p, i) => {
+      const r = rec(p, 'workAuth', i);
+      if (!r) return undefined;
+      if (r.citizen === 'YES') return 'Citizen';
+      if (r.permanentResident === 'YES') return 'Permanent Resident';
+      if (str(r.basis)) return str(r.basis);
+      return r.authorized === 'YES' ? 'Work permit' : undefined;
     },
   }),
   f('workAuth', 'basis', 'Authorization basis', 'text', { contextual: true, aliases: ['authorization basis', 'visa type', 'work permit type', 'visa status', 'immigration status', 'type of work permit'] }),

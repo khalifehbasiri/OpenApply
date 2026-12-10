@@ -86,6 +86,18 @@ export function yesNo(options: ScannedOption[], yes: boolean, prefer?: RegExp): 
   return plain.length === 1 ? plain[0] : null;
 }
 
+/** Do you live where the question asks? Yes when your city, province or country is in it ("outside" flips it). */
+export function residesIn(profile: Profile, question: string): { value?: 'YES' | 'NO'; note?: string } {
+  const a = profile.data.address ?? {};
+  const places = [a.city, a.region, a.country && countryName(String(a.country))].map((v) => normalize(String(v ?? ''))).filter((v) => v.length >= 2);
+  if (!places.length) return { note: 'No address saved' };
+  const q = normalize(question);
+  const here = places.find((pl) => hasPhrase(q, pl));
+  const outside = /\b(outside|out of)\b/.test(q);
+  const yes = !!here !== outside;
+  return { value: yes ? 'YES' : 'NO', note: here ? `You live in ${a.city ?? here}` : `You live in ${a.city ?? places[0]}, not the place asked about` };
+}
+
 const COMPANY_SUFFIX = /\b(inc|incorporated|ltd|limited|llc|llp|corp|corporation|co|company|plc|gmbh|ag|sa|ulc|group|holdings|the)\b/g;
 const companyKey = (name: unknown) => normalize(String(name ?? '')).replace(COMPANY_SUFFIX, ' ').replace(/\s+/g, ' ').trim();
 
@@ -310,6 +322,10 @@ export function resolveField(field: ScannedField, match: Match, ctx: ResolveCont
     if (!w.value) return row(field, match, 'empty', { note: w.note });
     ({ value, note } = { value: w.value, note: w.note });
     prefer = w.current ? /\bcurrent/ : /\b(former|previous|past)/;
+  } else if (def.id === 'address.residesIn') {
+    const r = residesIn(profile, `${field.label} ${field.context}`);
+    if (!r.value) return row(field, match, 'empty', { note: r.note });
+    ({ value, note } = { value: r.value, note: r.note });
   } else if (def.section === 'workAuth') {
     const wa = workAuthIndex(field, ctx);
     if (wa.ambiguous) return row(field, match, 'ambiguous', { note: wa.note });

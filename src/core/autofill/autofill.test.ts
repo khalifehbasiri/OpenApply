@@ -63,6 +63,33 @@ describe('worked at this company before', () => {
   });
 });
 
+describe('where you live and work status', () => {
+  const home = () => {
+    let p = profile();
+    p = setValue(p, 'address.city', 'Ottawa');
+    p = setValue(p, 'address.region', 'Ontario');
+    p = setValue(p, 'address.country', 'CA');
+    return p;
+  };
+  const yn = { kind: 'radio' as const, options: opts('Yes', 'No') };
+
+  it('answers residence questions from your address', () => {
+    const ask = (q: string) => run([field(q, yn)], {}, {}, home())[0].display;
+    expect(ask('Do you currently reside in Edmonton and are able to attend in-person meetings at ATB Place?')).toBe('No');
+    expect(ask('Do you currently reside in Ottawa?')).toBe('Yes');
+    expect(ask('Do you live in Ontario?')).toBe('Yes');
+    expect(ask('Do you currently live outside Canada?')).toBe('No');
+  });
+
+  it('picks the work status option from work authorization', () => {
+    const o = { kind: 'select' as const, options: opts('Canadian Citizen', 'Permanent Resident', 'Work Application in progress', 'Work permit valid for more than a year from date of application') };
+    expect(run([field('What is your work status?', o)], { country: 'CA' })[0]).toMatchObject({ status: 'ready', display: 'Canadian Citizen' });
+    const pr = profile();
+    pr.lists.workAuth[0] = { id: 'ca', country: 'CA', citizen: 'NO', permanentResident: 'YES', authorized: 'YES' };
+    expect(run([field('What is your work status?', o)], { country: 'CA' }, {}, pr)[0].display).toBe('Permanent Resident');
+  });
+});
+
 describe('autofill resolution', () => {
   it('fills basic fields and selects them for filling', () => {
     const [first, email] = run([field('First name'), field('Email')]);
