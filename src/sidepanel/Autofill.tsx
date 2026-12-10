@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScannedField } from '../content/types';
 import { findApplication, intentOf, upsertApplication, type SavedAnswer } from '../core/applications';
-import { resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
+import { promptRows, resolveAll, type FillRow, type RowStatus } from '../core/autofill/resolve';
 import { loadBody } from '../core/documents/documents';
 import { addFormatRule, addMapping, classifyEdits, displayValue, fromDisplay, type EditSuggestion } from '../core/learning/learn';
 import { newId, now, records, setValue } from '../core/profile/model';
@@ -69,7 +69,7 @@ export function Autofill({ view, onReview }: { view: View; onReview: () => void 
   );
   const rows = useMemo(() => (fields ? resolveRows(fields) : []), [fields, resolveRows]);
   const { setQuestions } = p;
-  useEffect(() => setQuestions(rows.filter((r) => r.status === 'openEnded').map((r) => ({ key: r.field.key, frameId: r.field.frameId ?? 0, text: r.field.label }))), [rows, setQuestions]);
+  useEffect(() => setQuestions(promptRows(rows).map((r) => ({ key: r.field.key, frameId: r.field.frameId ?? 0, text: r.field.label }))), [rows, setQuestions]);
 
   const isSelected = (r: FillRow) => !!r.instruction && (overrides[r.field.key] ?? r.selected);
   const selected = rows.filter(isSelected);

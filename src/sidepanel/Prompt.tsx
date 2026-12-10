@@ -53,8 +53,19 @@ export function Prompt() {
   };
 
   const copy = async () => {
-    await navigator.clipboard.writeText(prompt);
-    toast('Prompt copied. Paste it into the AI of your choice.');
+    const ok = await navigator.clipboard.writeText(prompt).then(
+      () => true,
+      () => {
+        // Older pages framing the panel without clipboard permission: the classic copy command still works on a click.
+        const t = Object.assign(document.createElement('textarea'), { value: prompt });
+        document.body.append(t);
+        t.select();
+        const done = document.execCommand('copy');
+        t.remove();
+        return done;
+      },
+    );
+    toast(ok ? 'Prompt copied. Paste it into the AI of your choice.' : 'Could not copy. Select the prompt and press Ctrl+C.', !ok);
   };
 
   const importReply = (text: string) => {

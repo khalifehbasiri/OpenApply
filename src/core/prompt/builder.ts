@@ -74,6 +74,7 @@ export function buildPrompt(input: PromptInput): string {
     'You are helping me answer open-ended questions in a job application. Write in the first person, as me.',
     'Use only facts from the context below. Do not invent employers, numbers, dates or achievements. If something a question needs is missing, write [needs: ...] instead of guessing.',
     'Personal details were removed for privacy and appear as [redacted], [email] or [phone]; never try to fill them in.',
+    'Sound like a real person, not an AI: plain everyday words, varied sentence lengths, specific details over general claims. No buzzwords ("passionate", "leverage", "synergy", "dynamic"), no em dashes, no clichéd openers like "I am excited to" or closing summaries.',
   ];
   const style = [writing('tone') && `Tone: ${writing('tone')}.`, writing('length') && `Length per answer: ${writing('length')}.`].filter(Boolean).join(' ');
   if (style) out.push(style);

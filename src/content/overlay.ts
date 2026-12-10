@@ -21,6 +21,7 @@ export function openEditor(url: string, timeoutMs = 6000): Promise<boolean> {
   backdrop.className = 'backdrop';
   const frame = document.createElement('iframe');
   frame.title = 'OpenApply: your autofill information';
+  frame.allow = 'clipboard-write'; // the Prompt Builder's Copy button
   frame.src = url;
   root.append(style, backdrop, frame);
 
@@ -79,6 +80,7 @@ export function togglePanel(url: string, timeoutMs = 6000): Promise<boolean> {
   style.textContent = PANEL_CSS;
   const frame = document.createElement('iframe');
   frame.title = 'OpenApply';
+  frame.allow = 'clipboard-write'; // the Prompt Builder's Copy button
   frame.src = url;
   root.append(style, frame);
   const push = document.createElement('style');
