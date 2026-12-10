@@ -672,3 +672,21 @@ describe('Workday work experience entry', () => {
     expect(await addEntries(title.key, 1, 'work')).toBe(1); // Add Another is still found from the redrawn box
   });
 });
+
+describe('Workday skills next to chosen items', () => {
+  it('does not mistake chosen pills elsewhere for search results', async () => {
+    document.body.innerHTML = `<ul role="listbox" aria-label="items selected"><li><div role="option">Carleton University</div></li></ul>
+      <div><label for="sk">Type to Add Skills</label><input id="sk" data-uxi-widget-type="selectinput"></div><ul role="listbox" id="mine"></ul>`;
+    const box = document.getElementById('sk') as HTMLInputElement;
+    let open = false;
+    box.addEventListener('keydown', (e) => {
+      if (e.keyCode !== 13) return;
+      // Results drawn without option roles; the second Enter adds the top one as a pill (an option).
+      if (open) document.getElementById('mine')!.insertAdjacentHTML('beforeend', `<li><div role="option">${box.value}</div></li>`);
+      open = !open;
+    });
+    const [r] = await fill([{ key: scan()[0].key, value: ['Java', 'Python'] }], document, 300);
+    expect([...document.querySelectorAll('#mine [role="option"]')].map((o) => o.textContent)).toEqual(['Java', 'Python']);
+    expect(r.ok).toBe(true);
+  });
+});
