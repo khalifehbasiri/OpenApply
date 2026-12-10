@@ -155,14 +155,17 @@ function kindOf(el: HTMLElement): FieldKind | null {
 /** A dropdown that unlocks once an earlier answer is in (State/Province after Country): filled after it, in page order. */
 const dependent = (el: HTMLElement) => el instanceof HTMLSelectElement || el.getAttribute('role') === 'combobox';
 
-const VAGUE_UPLOAD = /^(attachments?|files?|upload|attach|documents?|choose file|browse)?\W*$/i;
+// Upload wording that names no document: "Attachment:", "Upload a file (5MB max)", "Select files", "Drop files here".
+const NAMES_DOC = /resume|cv|cover|letter|transcript|portfolio|certificat|reference|writing sample/i;
+const vagueUpload = (t: string) => !NAMES_DOC.test(t) && /^(\W*|(attachments?|files?|documents?|upload|attach|select|choose|drop|browse|add)\b.*)$/i.test(t);
 
-/** An upload's label, or its button's text when the label says nothing (Dayforce: "Attachment:" beside "Import Resume"). */
+/** An upload's label; when it names no document, its button's text, else its section heading (Workday: "Resume/CV"). */
 function uploadLabel(el: HTMLElement): string {
   const label = labelFor(el);
-  if (!VAGUE_UPLOAD.test(label)) return label;
-  const button = el.parentElement?.querySelector('button, [role="button"]');
-  return clean(button?.textContent) || label;
+  if (!vagueUpload(label)) return label;
+  const button = clean(el.parentElement?.querySelector('button, [role="button"]')?.textContent);
+  if (button && !vagueUpload(button)) return button;
+  return contextOf(el).split(' | ')[0] || label;
 }
 
 let counter = 0;

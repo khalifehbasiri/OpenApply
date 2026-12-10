@@ -131,7 +131,7 @@ export const FIELDS: FieldDef[] = [
   f('links', 'github', 'GitHub', 'url', { aliases: ['github', 'github url', 'github profile'] }),
   f('links', 'gitlab', 'GitLab', 'url', { aliases: ['gitlab', 'gitlab url'] }),
   f('links', 'portfolio', 'Portfolio', 'url', { aliases: ['portfolio', 'portfolio url', 'portfolio website', 'portfolio link'] }),
-  f('links', 'website', 'Personal website', 'url', { aliases: ['website', 'personal website', 'personal site', 'blog', 'website url', 'other website', 'web site'], autocomplete: ['url'] }),
+  f('links', 'website', 'Personal website', 'url', { aliases: ['website', 'personal website', 'personal site', 'blog', 'website url', 'other website', 'web site', 'url', 'web address'], autocomplete: ['url'] }),
   f('customLinks', 'label', 'Label', 'text'),
   f('customLinks', 'url', 'URL', 'url'),
 

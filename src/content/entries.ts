@@ -2,6 +2,7 @@
 import { elementFor, visible } from './scan';
 
 const ADD = /^\s*\+?\s*add\b/i;
+const isAdd = (b: HTMLElement) => ADD.test(b.textContent ?? '') && (b as HTMLButtonElement).type !== 'submit' && !(b as HTMLButtonElement).disabled && visible(b);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -10,9 +11,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export function addButtonFor(field: Element, words: RegExp): HTMLElement | null {
   for (let p = field.parentElement; p && p !== field.ownerDocument.body; p = p.parentElement) {
-    const adds = [...p.querySelectorAll<HTMLElement>('button, [role="button"], a')].filter(
-      (b) => ADD.test(b.textContent ?? '') && (b as HTMLButtonElement).type !== 'submit' && !(b as HTMLButtonElement).disabled && visible(b),
-    );
+    const adds = [...p.querySelectorAll<HTMLElement>('button, [role="button"], a')].filter(isAdd);
     if (!adds.length) continue;
     if (adds.length === 1) return adds[0];
     const named = adds.filter((b) => words.test(b.textContent ?? ''));
@@ -31,4 +30,21 @@ export async function addEntries(key: string, times: number, words: string): Pro
     await sleep(300); // let the new entry render before the next click
   }
   return times;
+}
+
+/** The heading a button sits under: the last heading before it in the closest ancestor that has one. */
+function headingOf(button: Element): string {
+  for (let p = button.parentElement; p && p !== button.ownerDocument.body; p = p.parentElement) {
+    const before = [...p.querySelectorAll('h1, h2, h3, h4, h5, [role="heading"], legend')].filter((h) => h.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (before.length) return before.at(-1)!.textContent?.trim() ?? '';
+  }
+  return '';
+}
+
+/** A section with no entry yet (Workday shows only "Add"): click the Add button under the heading that matches once. */
+export function openEmptySection(words: string): boolean {
+  const re = new RegExp(words, 'i');
+  const button = [...document.querySelectorAll<HTMLElement>('button, [role="button"], a')].find((b) => isAdd(b) && re.test(`${b.getAttribute('aria-label') ?? ''} ${b.textContent} ${headingOf(b)}`));
+  button?.click();
+  return !!button;
 }
