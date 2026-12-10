@@ -138,6 +138,23 @@ async function fillWidget(widget: HTMLElement, answers: string[], key: string, d
   return { key, ok: false, reason: `No option in the list matches ${answers.map((a) => `"${a}"`).join(' or ')}` };
 }
 
+/** No ancestor is display:none. (visible() counts every file input as visible, since sites hide them behind styled buttons.) */
+const rendered = (el: Element) => {
+  for (let n: Element | null = el; n; n = n.parentElement) if (getComputedStyle(n).display === 'none') return false;
+  return true;
+};
+
+/** Clicks the field's own "Attach resume" / "Upload" toggle, the only kind of link filling may click. Never a submit button. */
+function revealUpload(el: HTMLInputElement) {
+  let group: Element | null = el.parentElement;
+  for (let i = 0; group && i < 5; i++, group = group.parentElement) {
+    const toggle = [...group.querySelectorAll<HTMLElement>('a, button, [role="button"]')].find(
+      (b) => rendered(b) && (b as HTMLButtonElement).type !== 'submit' && /^(attach|upload|choose|select|add)\b/i.test((b.textContent ?? '').trim()),
+    );
+    if (toggle) return toggle.click();
+  }
+}
+
 const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillResult | Promise<FillResult> {
@@ -177,6 +194,7 @@ function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillRe
 
   if (el instanceof HTMLInputElement && el.type === 'file') {
     if (!ins.file) return { key: ins.key, ok: false, reason: 'No file' };
+    if (!rendered(el)) revealUpload(el); // JazzHR keeps it hidden until "Attach resume" is clicked
     const dt = new DataTransfer();
     dt.items.add(new File([fromB64(ins.file.data)], ins.file.name, { type: ins.file.type }));
     el.files = dt.files;
@@ -196,7 +214,7 @@ function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): FillRe
 
 /**
  * Write approved values, one field at a time (a dropdown's list must close before the next opens).
- * Never submits, never clicks buttons (only options in a field's own list), never touches password fields.
+ * Never submits, never clicks buttons (only options in a field's own list, and a hidden upload's own "Attach" toggle), never touches password fields.
  */
 export async function fill(instructions: FillInstruction[], doc: Document = document, timeoutMs = 4000): Promise<FillResult[]> {
   // Files go last: some sites (iCIMS) submit and reload the page to parse a resume the moment it is attached.

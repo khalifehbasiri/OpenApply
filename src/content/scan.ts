@@ -87,14 +87,18 @@ function labelFor(el: HTMLElement): string {
   );
 }
 
+const CONTROL = 'input:not([type="hidden"]), select, textarea, [role="combobox"]';
+
 /** Text immediately before the control, for forms that skip <label>. */
 function nearbyText(el: HTMLElement): string {
   let node: Element | null = el;
   // Six levels: form builders (Rippling) wrap a custom question's box four or five divs below its text.
   for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
     let prev = node.previousElementSibling;
-    while (prev && !clean(prev.textContent)) prev = prev.previousElementSibling;
-    if (prev && !prev.querySelector('input, select, textarea, [role="combobox"]')) return textOf(prev).slice(0, 200);
+    while (prev && !clean(prev.textContent) && !prev.matches(CONTROL)) prev = prev.previousElementSibling;
+    // Passing another box means the text above belongs to it: JazzHR's City box sits under Street, both under "Address".
+    if (prev?.matches(CONTROL)) return '';
+    if (prev && !prev.querySelector(CONTROL)) return textOf(prev).slice(0, 200);
     if (prev && depth >= 3) break; // reached the field before this one: its question is not ours
   }
   return '';

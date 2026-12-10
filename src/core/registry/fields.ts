@@ -101,7 +101,7 @@ export const FIELDS: FieldDef[] = [
   f('address', 'region', 'Province or state', 'text', { core: true, aliases: ['state', 'province', 'region', 'state province', 'state or province', 'prefecture', 'state region'], autocomplete: ['address-level1'] }),
   f('address', 'city', 'City', 'text', { core: true, aliases: ['city', 'town', 'city town', 'locality'], autocomplete: ['address-level2'] }),
   f('address', 'county', 'County or district', 'text', { aliases: ['county', 'district'] }),
-  f('address', 'postalCode', 'Postal or ZIP code', 'text', { core: true, aliases: ['zip', 'zip code', 'postal code', 'postcode', 'zip postal code', 'postal zip code'], autocomplete: ['postal-code'] }),
+  f('address', 'postalCode', 'Postal or ZIP code', 'text', { core: true, aliases: ['zip', 'zip code', 'postal', 'postal code', 'postcode', 'zip postal code', 'postal zip code'], autocomplete: ['postal-code'] }),
   // Answered per question by finding your city, province or country in it (core/autofill/resolve.ts).
   f('address', 'residesIn', 'Lives in the place asked about', 'tristate', {
     computed: true,
