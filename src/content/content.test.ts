@@ -523,6 +523,45 @@ describe('Workday sections that start empty', () => {
     expect(clicked).toEqual(['Add Websites', 'Add Education']);
   });
 
+  it('clicks typeless Add buttons outside a form, but never a typeless button inside one', () => {
+    document.body.innerHTML = `<div><h3>Work Experience</h3><button>Add</button></div><form><h3>Education</h3><button>Add</button></form>`;
+    const clicked: string[] = [];
+    document.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => (e.preventDefault(), clicked.push(b.parentElement!.tagName))));
+    expect(openEmptySection('\\bwork')).toBe(true);
+    expect(openEmptySection('educat')).toBe(false);
+    expect(clicked).toEqual(['DIV']);
+  });
+
+  it('attaches a hidden upload without clicking its own "Select files" button (that opens the file picker)', async () => {
+    let picker = false;
+    document.querySelector('#up')!.setAttribute('style', 'display: none');
+    document.querySelector('#up')!.nextElementSibling!.addEventListener('click', () => (picker = true));
+    (globalThis as { DataTransfer?: unknown }).DataTransfer ??= class {
+      items = { add() {} };
+      files = [];
+    };
+    Object.defineProperty(document.getElementById('up'), 'files', { set: () => {} });
+    const [r] = await fill([{ key: scan().find((f) => f.kind === 'file')!.key, value: 'cv.pdf', file: { name: 'cv.pdf', type: 'application/pdf', data: btoa('%PDF') } }]);
+    expect([r.ok, picker]).toEqual([true, false]);
+  });
+
+  it('adds skills one at a time: type, Enter, click the result', async () => {
+    document.body.innerHTML = `<div><label for="sk">Type to Add Skills</label><input id="sk"></div><ul id="results"></ul><div id="pills"></div>`;
+    const box = document.getElementById('sk') as HTMLInputElement;
+    const typed: string[] = [];
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      typed.push(box.value);
+      const hits = ['JavaScript', 'Java', 'Python'].filter((s) => s.toLowerCase().startsWith(box.value.toLowerCase()));
+      document.getElementById('results')!.innerHTML = hits.map((h) => `<li role="option">${h}</li>`).join('');
+      document.querySelectorAll('#results li').forEach((li) => li.addEventListener('click', () => (document.getElementById('pills')!.append(`${li.textContent};`), (document.getElementById('results')!.innerHTML = ''))));
+    });
+    const [r] = await fill([{ key: scan()[0].key, value: ['JavaScript', 'Cobol', 'Python'] }], document, 400);
+    expect(typed).toEqual(['JavaScript', 'Cobol', 'Python']);
+    expect(document.getElementById('pills')!.textContent).toBe('JavaScript;Python;');
+    expect(r).toMatchObject({ ok: true, value: 'JavaScript, Python (1 not in its list)' });
+  });
+
   it('names a generic upload by its section heading', () => {
     expect(scan().find((f) => f.kind === 'file')?.label).toBe('Resume/CV');
   });

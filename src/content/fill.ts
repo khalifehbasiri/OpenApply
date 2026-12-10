@@ -1,4 +1,5 @@
 import { elementFor, isCombobox, standalone, visible, widgetOf } from './scan';
+import { submits } from './entries';
 import type { FillInstruction, FillResult } from './types';
 import { stem } from '../core/recognition/text';
 
@@ -117,6 +118,38 @@ const press = (el: Element) => {
   (el as HTMLElement).click();
 };
 
+const key = (el: Element, k: string) => {
+  for (const type of ['keydown', 'keypress', 'keyup']) el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k, keyCode: k === 'Enter' ? 13 : 27, bubbles: true, cancelable: true }));
+};
+
+/** A picker that takes one item at a time (Workday skills): type it, press Enter, click its result, then the next. */
+async function fillTokens(el: HTMLInputElement, items: string[], k: string, doc: Document, timeoutMs: number): Promise<FillResult> {
+  const added: string[] = [];
+  for (const item of items) {
+    el.focus();
+    setNativeValue(el, item);
+    key(el, 'Enter');
+    let picked: HTMLElement | null = null;
+    for (const start = Date.now(); !picked && Date.now() - start < timeoutMs; await sleep(100)) {
+      const { opts } = listFor(el, doc);
+      const shown = opts.length ? opts : [...doc.querySelectorAll<HTMLElement>('[role="option"]')].filter(visible);
+      const best = bestOption(shown, item);
+      if (best && optionScore(best.textContent ?? '', item) >= 80) picked = best;
+    }
+    if (picked) {
+      press(picked);
+      added.push(item);
+      await sleep(200);
+    } else {
+      setNativeValue(el, '');
+      key(el, 'Escape');
+    }
+  }
+  el.blur();
+  if (!added.length) return { key: k, ok: false, reason: 'None of your skills were found in its list' };
+  return { key: k, ok: true, value: added.length < items.length ? `${added.join(', ')} (${items.length - added.length} not in its list)` : added.join(', ') };
+}
+
 /** A <select> behind a site's widget: open the widget, then search its list or pick from it. */
 async function fillWidget(widget: HTMLElement, answers: string[], key: string, doc: Document, timeoutMs: number): Promise<FillResult> {
   press(widget);
@@ -150,7 +183,7 @@ function revealUpload(el: HTMLInputElement) {
   let group: Element | null = el.parentElement;
   for (let i = 0; group && i < 5; i++, group = group.parentElement) {
     const toggle = [...group.querySelectorAll<HTMLElement>('a, button, [role="button"]')].find(
-      (b) => rendered(b) && (b as HTMLButtonElement).type !== 'submit' && /^(attach|upload|choose|select|add)\b/i.test((b.textContent ?? '').trim()),
+      (b) => rendered(b) && !submits(b) && /^(attach|upload|choose|select|add)\b/i.test((b.textContent ?? '').trim()),
     );
     if (toggle) return toggle.click();
   }
@@ -165,6 +198,7 @@ async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): 
   for (const start = Date.now(); (el as HTMLInputElement).disabled && Date.now() - start < timeoutMs; ) await sleep(100);
   if ((el as HTMLInputElement).disabled) return { key: ins.key, ok: false, reason: 'Field is still locked: it may need another answer first' };
   // A dropdown without search (Ant Design, showSearch off) keeps its input read-only: open it and click the option.
+  if (el instanceof HTMLInputElement && Array.isArray(ins.value) && !['checkbox', 'radio', 'file'].includes(el.type)) return fillTokens(el, ins.value, ins.key, doc, timeoutMs);
   if (el instanceof HTMLInputElement && el.readOnly && el.getAttribute('role') === 'combobox') return fillWidget(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   if (isCombobox(el)) return fillCombobox(el, [String(ins.value), ...(ins.alternatives ?? [])], ins.key, doc, timeoutMs);
   const widget = el instanceof HTMLSelectElement && !visible(el) ? widgetOf(el) : standalone(el) ? el : null;
@@ -199,7 +233,8 @@ async function fillOne(ins: FillInstruction, doc: Document, timeoutMs: number): 
 
   if (el instanceof HTMLInputElement && el.type === 'file') {
     if (!ins.file) return { key: ins.key, ok: false, reason: 'No file' };
-    if (!rendered(el)) revealUpload(el); // JazzHR keeps it hidden until "Attach resume" is clicked
+    // JazzHR hides the upload's whole area until "Attach resume" is clicked. An input hidden on its own sits behind a button that opens the file picker: never click that.
+    if (el.parentElement && !rendered(el.parentElement)) revealUpload(el);
     const dt = new DataTransfer();
     dt.items.add(new File([fromB64(ins.file.data)], ins.file.name, { type: ins.file.type }));
     el.files = dt.files;

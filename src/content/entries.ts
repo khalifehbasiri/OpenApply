@@ -2,7 +2,9 @@
 import { elementFor, visible } from './scan';
 
 const ADD = /^\s*\+?\s*add\b/i;
-const isAdd = (b: HTMLElement) => ADD.test(b.textContent ?? '') && (b as HTMLButtonElement).type !== 'submit' && !(b as HTMLButtonElement).disabled && visible(b);
+/** Submits a form: says so, or is a <button> with no type inside a <form>. (Workday's typeless buttons outside forms only run scripts.) */
+export const submits = (b: Element) => b.getAttribute('type')?.toLowerCase() === 'submit' || (b instanceof HTMLButtonElement && !b.hasAttribute('type') && !!b.form);
+const isAdd = (b: HTMLElement) => ADD.test(b.textContent ?? '') && !submits(b) && !(b as HTMLButtonElement).disabled && visible(b);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**

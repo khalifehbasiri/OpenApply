@@ -131,6 +131,12 @@ describe('Dayforce-style forms', () => {
     expect(missingEntries(rows.slice(0, 1), p)).toEqual([expect.objectContaining({ section: 'websites', add: 1 })]);
   });
 
+  it('sends a skill picker the skills as a list, a plain Skills box as text', () => {
+    const [picker, box] = run([field('Type to Add Skills'), field('Skills', { kind: 'textarea' })]);
+    expect(picker.instruction?.value).toEqual(['JavaScript', 'Python', 'React', 'PostgreSQL']);
+    expect(box.instruction?.value).toBe('JavaScript, Python, React, PostgreSQL');
+  });
+
   it('puts the resume only in the last upload box for it', () => {
     const docs: DocumentMeta[] = [{ id: 'd1', name: 'resume.pdf', kind: 'resume', mime: 'application/pdf', size: 1, importedAt: '', modifiedAt: '', version: 1, tags: [], roles: [], isDefault: true }];
     const fields = [field('Import Resume', { kind: 'file' }), field('Resume', { kind: 'file' })];

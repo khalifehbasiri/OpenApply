@@ -267,6 +267,9 @@ function toInstruction(field: ScannedField, def: FieldDef | undefined, value: Va
     return { note: 'Checkbox does not match a yes/no field' };
   }
 
+  // A skill picker (Workday's "Type to Add Skills"): each skill is searched and picked on its own.
+  if (def?.id === 'skills.all' && Array.isArray(value) && /\b(type|add|search|select)\b/i.test(`${field.label} ${field.placeholder}`))
+    return { instruction: { key, value: value.map(String) }, display: value.join(', ') };
   let text = def ? asText(def, value) : String(value);
   let confirm = false;
   let note: string | undefined;

@@ -199,7 +199,7 @@ export const FIELDS: FieldDef[] = [
   f('skills', 'related', 'Used in', 'list', { policy: { autofill: false }, help: 'Work, education and project records that used this skill.' }),
   f('skills', 'all', 'All skills', 'list', {
     computed: true,
-    aliases: ['skills', 'technical skills', 'key skills', 'skills and expertise', 'areas of expertise', 'skill set', 'technologies', 'tools and technologies'],
+    aliases: ['skills', 'technical skills', 'key skills', 'skills and expertise', 'areas of expertise', 'skill set', 'technologies', 'tools and technologies', 'type to add skills', 'add skills', 'add your skills', 'search skills'],
     derive: (p) => (p.lists.skills ?? []).map((s) => str(s.name)).filter(Boolean),
   }),
 
